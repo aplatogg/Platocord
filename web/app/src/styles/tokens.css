@@ -2,7 +2,7 @@
  * Design tokens. The values are the Android app's (app/src/main/java/com/
  * music/bitchord/ui/theme/Theme.kt and the components named beside each),
  * so the web player looks like the phone's: monochrome, black and white,
- * set in SF Pro Display.
+ * set in DM Sans.
  *
  * The names are Apple Music web's (web/docs/apple-music-dom.md), kept from
  * when the player was modelled on that site: every component already reads

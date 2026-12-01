@@ -73,6 +73,7 @@ fn main() {
             let desktop_prefs = prefs::PrefsState::load(app.handle());
             let initial_prefs = desktop_prefs.get();
             app.manage(desktop_prefs);
+            prefs::migrate_autostart_flag();
             app.manage(discord_rpc::init(initial_prefs.discord_rpc));
 
             let start_minimized = std::env::args().any(|a| a == "--minimized");
@@ -109,8 +110,12 @@ fn main() {
                 media_session::init(app.handle(), &window);
             }
             let tray_ok = tray::init(app.handle()).is_ok();
-            if start_minimized && tray_ok {
-                tray::hide_window(app.handle());
+            if start_minimized {
+                if tray_ok {
+                    tray::hide_window(app.handle());
+                } else {
+                    tray::show_window(app.handle());
+                }
             }
             update::spawn(app.handle());
             Ok(())

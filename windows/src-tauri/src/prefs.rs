@@ -210,9 +210,50 @@ pub fn set_autostart(enabled: bool) -> bool {
     ok
 }
 
+pub(crate) fn needs_minimized_migration(cmd: &str) -> bool {
+    !cmd.is_empty() && !cmd.contains("--minimized")
+}
+
+/// Upgrades legacy v1.10.2 Run entries (which lacked `--minimized`) in place.
+pub fn migrate_autostart_flag() {
+    if !is_autostart_enabled() {
+        return;
+    }
+    let subkey = to_wide_null(RUN_SUBKEY);
+    let value_name = to_wide_null(RUN_VALUE_NAME);
+    let mut hkey = std::ptr::null_mut();
+    let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_QUERY_VALUE, &mut hkey) };
+    if status != ERROR_SUCCESS {
+        return;
+    }
+    let mut buf = [0u16; 512];
+    let mut byte_len = (buf.len() * size_of::<u16>()) as u32;
+    let mut data_type: u32 = 0;
+    let res = unsafe {
+        RegQueryValueExW(
+            hkey,
+            value_name.as_ptr(),
+            std::ptr::null_mut(),
+            &mut data_type,
+            buf.as_mut_ptr().cast::<u8>(),
+            &mut byte_len,
+        )
+    };
+    unsafe { RegCloseKey(hkey) };
+    if res == ERROR_SUCCESS && data_type == REG_SZ && byte_len >= 2 {
+        let len = (byte_len as usize / size_of::<u16>()).min(buf.len());
+        let cmd = String::from_utf16_lossy(&buf[..len])
+            .trim_end_matches('\0')
+            .to_string();
+        if needs_minimized_migration(&cmd) {
+            let _ = set_autostart(true);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{DesktopPrefs, is_startup_approved_bytes};
+    use super::{DesktopPrefs, is_startup_approved_bytes, needs_minimized_migration};
 
     #[test]
     fn default_prefs_match_expected_behavior() {
@@ -244,5 +285,12 @@ mod tests {
         assert!(is_startup_approved_bytes(&[0x02, 0, 0, 0]));
         assert!(!is_startup_approved_bytes(&[0x03, 0, 0, 0]));
         assert!(is_startup_approved_bytes(&[]));
+    }
+
+    #[test]
+    fn autostart_value_needs_minimized_migration() {
+        assert!(needs_minimized_migration(r#""C:\App\platocord.exe""#));
+        assert!(!needs_minimized_migration(r#""C:\App\platocord.exe" --minimized"#));
+        assert!(!needs_minimized_migration(""));
     }
 }

@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Platocord"
+rootProject.name = "BitChord"
 include(":shared")
