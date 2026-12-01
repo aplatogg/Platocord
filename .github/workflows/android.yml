@@ -93,17 +93,21 @@ jobs:
       - name: Stage APK
         run: |
           mkdir -p dist-apk
-          APK=$(find app/build/outputs/apk/prod/release -name '*universal*.apk' | head -n 1)
-          if [ -z "$APK" ]; then
-            APK=$(find app/build/outputs/apk/prod/release -name '*.apk' | head -n 1)
+          UNIVERSAL=$(find app/build/outputs/apk/prod/release -name '*universal*.apk' | head -n 1)
+          if [ -z "$UNIVERSAL" ]; then
+            UNIVERSAL=$(find app/build/outputs/apk/prod/release -name '*.apk' | head -n 1)
           fi
-          cp "$APK" dist-apk/Platocord-android-universal.apk
-          ls -lh dist-apk/Platocord-android-universal.apk
+          cp "$UNIVERSAL" dist-apk/Platocord-universal.apk
+          ARM64=$(find app/build/outputs/apk/prod/release -name '*arm64-v8a*.apk' | head -n 1 || true)
+          if [ -n "$ARM64" ]; then
+            cp "$ARM64" dist-apk/Platocord_arm64-v8a.apk
+          fi
+          ls -lh dist-apk/*.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: platocord-android
-          path: dist-apk/Platocord-android-universal.apk
+          path: dist-apk/*.apk
 
   release:
     name: Android · attach APK to the release
@@ -122,5 +126,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          cp Platocord-android-universal.apk "Platocord-$TAG-android-universal.apk"
-          gh release upload "$TAG" "Platocord-$TAG-android-universal.apk" --clobber --repo "$GITHUB_REPOSITORY"
+          cp Platocord-universal.apk "Platocord-$TAG-universal.apk"
+          ASSETS=("Platocord-$TAG-universal.apk")
+          if [ -f Platocord_arm64-v8a.apk ]; then
+            cp Platocord_arm64-v8a.apk "Platocord-${TAG}_arm64-v8a.apk"
+            ASSETS+=("Platocord-${TAG}_arm64-v8a.apk")
+          fi
+          gh release upload "$TAG" "${ASSETS[@]}" --clobber --repo "$GITHUB_REPOSITORY"
