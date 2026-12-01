@@ -167,7 +167,7 @@ export function beatSpectrogram(samples: Float32Array): { values: Float32Array; 
  * this one matches the float model on 99-100% of beats and every downbeat.
  */
 const MODEL_CACHE_NAME = 'platocord-automix-models-v1';
-const REMOTE_MODELS_BASE = 'https://github.com/aplatogg/Platocord/releases/download/models-v1';
+const REMOTE_MODELS_BASE = 'https://raw.githubusercontent.com/aplatogg/Platocord/v1.10.6/web/app/public/models';
 const BEAT_MODEL_FILE = 'beat_this_final0_q8.onnx';
 const VOCAL_MODEL_FILE = 'vocals_umxhq_int8.onnx';
 const MODEL_SHA256: Record<string, string> = {
