@@ -1,6 +1,6 @@
 import { Archive, ChevronLeft, CircleArrowDown, CircleEllipsis, CirclePlay, History, LibraryBig, Monitor, PaintbrushVertical, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
 import { useState, type ComponentType } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { SiDiscord, SiSpotify } from 'react-icons/si';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { GlassDisc } from '@/components/ui/GlassDisc';
@@ -83,7 +83,7 @@ export default function SettingsPage() {
 
   return (
     <SettingsSearchProvider value={query}>
-      <div className="@container mx-auto max-w-[calc(1120px+2*var(--body-gutter))] px-(--body-gutter) pb-[120px]">
+      <div className="@container mx-auto max-w-[calc(1120px+2*var(--body-gutter))] px-(--body-gutter) pb-[160px]">
         <div className="@4xl:grid @4xl:grid-cols-[minmax(320px,400px)_minmax(0,1fr)] @4xl:gap-10">
           {/* Narrow, the main column steps aside for an open category. */}
           <div className={picked && !searching ? '@max-4xl:hidden' : undefined}>
@@ -97,23 +97,24 @@ export default function SettingsPage() {
               {!searching && (
                 <Group>
                   {categories.map((category) => (
-                    <Link
+                    <button
                       key={category.id}
-                      to={{ search: `?category=${category.id}` }}
+                      type="button"
+                      onClick={() => setParams({ category: category.id }, { replace: true })}
                       aria-current={category === current ? 'page' : undefined}
-                      className={`${settingsUi.pressableRow} @4xl:aria-[current=page]:bg-quinary`}
+                      className={`${settingsUi.pressableRow} w-full text-start @4xl:aria-[current=page]:bg-quinary`}
                     >
                       <RowGlyph icon={category.icon} />
                       <span className="min-w-0 flex-1">{category.title}</span>
                       <Chevron />
-                    </Link>
+                    </button>
                   ))}
                 </Group>
               )}
             </div>
           </div>
 
-          <div className={!picked && !searching ? '@max-4xl:hidden' : undefined}>
+          <div className={`@4xl:sticky @4xl:top-0 @4xl:self-start ${!picked && !searching ? '@max-4xl:hidden' : ''}`}>
             {searching ? (
               <div className="pt-6 @4xl:pt-8 [&:not(:has(section:not(:empty)))>p]:block">
                 {categories.map(({ id, Rows }) => (

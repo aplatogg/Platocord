@@ -56,19 +56,24 @@ function useScrollMemory() {
   const location = useLocation();
   const type = useNavigationType();
   const page = useRef<HTMLElement>(null);
+  const prevPath = useRef(location.pathname);
   useLayoutEffect(() => {
     const el = page.current;
+    const samePath = prevPath.current === location.pathname;
+    prevPath.current = location.pathname;
     if (!el) return;
     const tab = tabOf(location.pathname);
     const target = type === 'POP' ? (scrollOf.get(location.key) ?? 0) : tab >= 0 ? (tabScroll[tab] ?? 0) : 0;
-    el.scrollTop = target;    // A page drawn from cache can lay out a frame or two late; finish the jump once it is tall enough.
     let frames = 0;
     let raf = 0;
-    const settle = () => {
-      if (el.scrollHeight - el.clientHeight >= target) el.scrollTop = target;
-      else if (frames++ < 30) raf = requestAnimationFrame(settle);
-    };
-    if (el.scrollTop !== target) raf = requestAnimationFrame(settle);
+    if (!samePath || type === 'POP') {
+      el.scrollTop = target; // A page drawn from cache can lay out a frame or two late; finish the jump once it is tall enough.
+      const settle = () => {
+        if (el.scrollHeight - el.clientHeight >= target) el.scrollTop = target;
+        else if (frames++ < 30) raf = requestAnimationFrame(settle);
+      };
+      if (el.scrollTop !== target) raf = requestAnimationFrame(settle);
+    }
     const save = () => {
       scrollOf.set(location.key, el.scrollTop);
       if (tab >= 0) tabScroll[tab] = el.scrollTop;
@@ -79,7 +84,7 @@ function useScrollMemory() {
       el.removeEventListener('scroll', save);
     };
     // Once per history entry: the navigation type belongs to the same change.
-  }, [location.key]);
+  }, [location.key, location.pathname, type]);
 
   return page;
 }
