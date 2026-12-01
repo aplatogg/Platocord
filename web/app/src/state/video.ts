@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useLiteMode } from '@/state/liteMode';
 
 /**
  * A music video's picture (playback/youtube/videoDeck.ts plays it). One muted
@@ -52,7 +53,10 @@ export function setVideoQuality(quality: VideoQuality): void {
 }
 
 /** Whether [videoId]'s picture is ready to show. */
-export const useHasVideo = (videoId: string | null | undefined) => useVideo((s) => !!videoId && s.videoId === videoId);
+export const useHasVideo = (videoId: string | null | undefined) => {
+  const lite = useLiteMode((s) => s.lite);
+  return useVideo((s) => !lite && !!videoId && s.videoId === videoId);
+};
 
 /** How a height is named on screen: the marketing name where there is one, the height otherwise. */
 export function qualityLabel(height: number): string {
@@ -96,6 +100,9 @@ function place() {
 
 /** Puts the picture in [host] until the returned release is called. */
 export function claimVideoSurface(host: HTMLElement, fit: VideoFit): () => void {
+  if (useLiteMode.getState().lite) {
+    return () => {};
+  }
   const entry = { host, fit };
   stack.push(entry);
   place();
@@ -107,3 +114,11 @@ export function claimVideoSurface(host: HTMLElement, fit: VideoFit): () => void 
     useVideo.setState((s) => ({ surfaces: s.surfaces - 1 }));
   };
 }
+
+useLiteMode.subscribe((state, prev) => {
+  if (state.lite && !prev.lite) {
+    stack.length = 0;
+    place();
+    useVideo.setState({ surfaces: 0, videoId: null, heights: [], activeHeight: null });
+  }
+});

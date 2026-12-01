@@ -35,6 +35,7 @@ pub struct DesktopPrefsDto {
     pub discord_rpc: bool,
     pub always_on_top: bool,
     pub autostart: bool,
+    pub lite_mode: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Default)]
@@ -44,6 +45,7 @@ pub struct DesktopPrefsPatch {
     pub discord_rpc: Option<bool>,
     pub always_on_top: Option<bool>,
     pub autostart: Option<bool>,
+    pub lite_mode: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -52,6 +54,7 @@ pub struct DesktopPrefs {
     pub close_to_tray: bool,
     pub discord_rpc: bool,
     pub always_on_top: bool,
+    pub lite_mode: bool,
     pub window_bounds: Option<WindowBounds>,
 }
 
@@ -61,6 +64,7 @@ impl Default for DesktopPrefs {
             close_to_tray: true,
             discord_rpc: true,
             always_on_top: false,
+            lite_mode: false,
             window_bounds: None,
         }
     }
@@ -145,6 +149,9 @@ impl PrefsState {
             if let Some(always_on_top) = patch.always_on_top {
                 p.always_on_top = always_on_top;
             }
+            if let Some(lite_mode) = patch.lite_mode {
+                p.lite_mode = lite_mode;
+            }
         })
     }
 
@@ -165,6 +172,7 @@ impl PrefsState {
             discord_rpc: current.discord_rpc,
             always_on_top: current.always_on_top,
             autostart: is_autostart_enabled(),
+            lite_mode: current.lite_mode,
         }
     }
 }
@@ -373,6 +381,7 @@ mod tests {
         assert!(prefs.close_to_tray);
         assert!(prefs.discord_rpc);
         assert!(!prefs.always_on_top);
+        assert!(!prefs.lite_mode);
         assert!(prefs.window_bounds.is_none());
     }
 
@@ -382,6 +391,7 @@ mod tests {
             close_to_tray: false,
             discord_rpc: true,
             always_on_top: true,
+            lite_mode: true,
             window_bounds: Some(WindowBounds {
                 x: 120,
                 y: 80,
@@ -398,6 +408,7 @@ mod tests {
         assert!(partial.close_to_tray);
         assert!(partial.discord_rpc);
         assert!(partial.always_on_top);
+        assert!(!partial.lite_mode);
         assert!(partial.window_bounds.is_none());
     }
 
@@ -439,12 +450,14 @@ mod tests {
             discord_rpc: false,
             always_on_top: true,
             autostart: false,
+            lite_mode: true,
         };
         let value = serde_json::to_value(&dto).unwrap();
         assert_eq!(value["closeToTray"], true);
         assert_eq!(value["discordRpc"], false);
         assert_eq!(value["alwaysOnTop"], true);
         assert_eq!(value["autostart"], false);
+        assert_eq!(value["liteMode"], true);
     }
 
     #[test]
@@ -462,16 +475,19 @@ mod tests {
                 close_to_tray: true,
                 discord_rpc: true,
                 always_on_top: false,
+                lite_mode: false,
                 window_bounds: Some(bounds),
             }),
         };
         let updated = state.apply_patch(&super::DesktopPrefsPatch {
             discord_rpc: Some(false),
+            lite_mode: Some(true),
             ..Default::default()
         });
         assert!(updated.close_to_tray);
         assert!(!updated.discord_rpc);
         assert!(!updated.always_on_top);
+        assert!(updated.lite_mode);
         assert_eq!(updated.window_bounds, Some(bounds));
     }
 }

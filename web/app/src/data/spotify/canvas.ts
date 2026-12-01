@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
+import { useLiteMode } from '@/state/liteMode';
 import { usePlayer } from '@/state/player';
 import { fetchCanvas } from './api';
 
@@ -37,8 +38,9 @@ export function useCanvas(): string | null {
   const signedIn = useSpotifySignedIn();
   const enabled = useSpotifySettings((s) => s.canvas);
   const still = useReducedMotion();
+  const lite = useLiteMode((s) => s.lite);
   const track = usePlayer((s) => s.nowPlaying);
-  const allowed = signedIn && enabled && !still && !metered();
+  const allowed = signedIn && enabled && !still && !lite && !metered();
   const query = useQuery({
     queryKey: ['spotify', 'data', 'canvas', track?.videoId ?? ''],
     queryFn: () => fetchCanvas(track!),

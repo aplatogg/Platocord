@@ -5,6 +5,7 @@ import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { useHasVideo } from '@/state/video';
 import { LyricsPanel } from './LyricsPanel';
+import { useReducedMotionOrLite } from '@/state/liteMode';
 import { MeshBackdrop } from './MeshBackdrop';
 import { UpNext } from './UpNext';
 import { ActionRow, type Pane } from './player/ActionRow';
@@ -241,7 +242,9 @@ function PlayerSheet({ open, onClosed }: { open: boolean; onClosed: () => void }
           if (!(e.target as Element).closest(NOT_A_SHEET_DRAG)) drag.onPointerDown(e);
         }}
       >
-        {width >= BLUR_MIN_WIDTH ? (
+        {useReducedMotionOrLite() ? (
+          <div className="absolute inset-0 -z-1 bg-[var(--pageBG)]" aria-hidden="true" />
+        ) : width >= BLUR_MIN_WIDTH ? (
           <ArtworkBlurBackdrop artworkUrl={nowPlaying.artworkUrl} />
         ) : (
           // A narrow window is the phone's portrait shape, which hangs a mesh off the sleeve (ArtworkMesh, scrim .06 → .30).

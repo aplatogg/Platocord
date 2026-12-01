@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { GRID, meshPalette, type Rgb } from '@/lib/meshPalette';
+import { useReducedMotionOrLite } from '@/state/liteMode';
 
 /*
  * The 2D fallback's banding is broken up by a still film of grain (bg-grain).
@@ -203,7 +204,8 @@ function canvasRenderer(canvas: HTMLCanvasElement): Renderer | null {
  */
 export function MeshBackdrop({ artworkUrl, playing }: { artworkUrl: string | null; playing: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const still = useReducedMotion();
+  const still = useReducedMotionOrLite();
+  const lite = still;
   const animate = playing && !still;
   // A lost WebGL context remounts the canvas, which starts over with a fresh one.
   const [generation, setGeneration] = useState(0);
@@ -212,7 +214,7 @@ export function MeshBackdrop({ artworkUrl, playing }: { artworkUrl: string | nul
   const state = useRef({ from: FALLBACK, to: FALLBACK, fadeStart: -Infinity, seconds: 0, wake: () => {} });
 
   useEffect(() => {
-    if (!artworkUrl) return;
+    if (lite || !artworkUrl) return;
     let live = true;
     meshPalette(artworkUrl)
       .then((cells) => {
@@ -234,6 +236,7 @@ export function MeshBackdrop({ artworkUrl, playing }: { artworkUrl: string | nul
   }, [artworkUrl]);
 
   useEffect(() => {
+    if (lite) return;
     const el = canvas.current;
     if (!el) return;
     const renderer = fallback ? canvasRenderer(el) : webglRenderer(el);
@@ -280,7 +283,11 @@ export function MeshBackdrop({ artworkUrl, playing }: { artworkUrl: string | nul
       renderer.dispose();
       s.wake = () => {};
     };
-  }, [animate, generation, fallback]);
+  }, [animate, generation, fallback, lite]);
+
+  if (lite) {
+    return <div className="absolute inset-0 -z-1 bg-[var(--pageBG)]" aria-hidden="true" />;
+  }
 
   return (
     <div className={backdrop} aria-hidden="true" data-fallback={fallback || undefined}>

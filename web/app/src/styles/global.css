@@ -530,3 +530,21 @@
     }
   }
 }
+
+/* Lite Mode: solid surfaces instead of backdrop blurs, and minimal motion. */
+html.lite {
+  --glassMaterialBackdropFilter: none;
+  --glassMaterialBackground: var(--surface, var(--pageBG));
+  --menu-fill: var(--surface, var(--pageBG));
+}
+
+html.lite *,
+html.lite *::before,
+html.lite *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}

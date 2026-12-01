@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { metered, useReducedMotion } from '@/data/spotify/canvas';
+import { useLiteMode } from '@/state/liteMode';
 import { lyricsGet, onGranted, urlWith } from '@/lyrics/http';
 import { queryClient } from '@/lib/queryClient';
 import { obj, parse, str, type Json } from './artistPage';
@@ -104,7 +105,8 @@ onGranted(() => void queryClient.invalidateQueries({ queryKey: ['apple', 'motion
 function useMotionAllowed(): boolean {
   const enabled = useAppleSettings((s) => s.motion);
   const still = useReducedMotion();
-  return enabled && !still && !metered();
+  const lite = useLiteMode((s) => s.lite);
+  return enabled && !still && !lite && !metered();
 }
 
 const QUERY = { staleTime: Infinity, gcTime: 30 * 60_000, retry: false } as const;

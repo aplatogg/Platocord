@@ -1,6 +1,7 @@
-import { Minimize2, Pin, Power } from 'lucide-react';
+import { Minimize2, Pin, Power, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SiDiscord } from 'react-icons/si';
+import { useLiteMode } from '@/state/liteMode';
 import { Group, Toggle } from './SettingsRows';
 
 interface DesktopPrefs {
@@ -8,6 +9,7 @@ interface DesktopPrefs {
   discordRpc: boolean;
   alwaysOnTop: boolean;
   autostart: boolean;
+  liteMode: boolean;
 }
 
 const DEFAULT_PREFS: DesktopPrefs = {
@@ -15,6 +17,7 @@ const DEFAULT_PREFS: DesktopPrefs = {
   discordRpc: true,
   alwaysOnTop: false,
   autostart: false,
+  liteMode: false,
 };
 
 interface TauriInternals {
@@ -56,13 +59,27 @@ export function DesktopSettings() {
 
   const updatePref = (key: keyof DesktopPrefs, value: boolean) => {
     setPrefs((prev) => ({ ...prev, [key]: value }));
+    if (key === 'liteMode') {
+      useLiteMode.getState().setLite(value);
+    }
     void tauriInvoke<DesktopPrefs>('desktop_prefs_set', { patch: { [key]: value } })
-      .then((next) => setPrefs(next))
+      .then((next) => {
+        setPrefs(next);
+        useLiteMode.getState().setLite(next.liteMode);
+      })
       .catch(() => {});
   };
 
   return (
     <Group header="Windows Shell">
+      <Toggle
+        icon={Zap}
+        label="Lite Mode"
+        detail="Disable mesh gradients, motion artwork, video playback, and blur effects to lower CPU, GPU, and RAM usage."
+        keywords={['lite', 'performance', 'cpu', 'ram', 'gpu', 'blur', 'video', 'mesh', 'motion', 'desktop']}
+        checked={prefs.liteMode}
+        onChange={(checked) => updatePref('liteMode', checked)}
+      />
       <Toggle
         icon={Minimize2}
         label="Close to Tray"

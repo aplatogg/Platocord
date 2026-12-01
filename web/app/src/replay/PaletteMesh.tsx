@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { meshPalette, type Rgb } from '@/lib/meshPalette';
+import { useReducedMotionOrLite } from '@/state/liteMode';
 import { meshDimmed, meshSlots, meshTuned, rgbOf } from './colors';
 
 /** MeshGradient.kt FallbackColors: what shows before the artwork is read, and when it can't be. */
@@ -67,11 +68,12 @@ export function PaletteMesh({
   className?: string;
 }) {
   const blobs = useRef<(HTMLSpanElement | null)[]>([]);
-  const still = useReducedMotion();
+  const still = useReducedMotionOrLite();
   const drifting = driftMs !== undefined && !still;
   const transition = fadeMs && !still ? `background-color ${fadeMs}ms cubic-bezier(0.4, 0, 0.2, 1)` : undefined;
 
   useEffect(() => {
+    if (still) return;
     const place = (phase: number) =>
       blobs.current.forEach((blob, i) => {
         if (!blob) return;
@@ -93,7 +95,11 @@ export function PaletteMesh({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [drifting, driftMs]);
+  }, [drifting, driftMs, still]);
+
+  if (still) {
+    return <div className={`pointer-events-none absolute inset-0 bg-[var(--pageBG)] ${className}`} aria-hidden="true" />;
+  }
 
   return (
     <div
