@@ -52,6 +52,7 @@ pub(crate) struct Snapshot {
 
 enum Command {
     Update(Snapshot),
+    SetEnabled(bool),
     Shutdown,
 }
 
@@ -84,16 +85,22 @@ impl Snapshot {
     }
 }
 
-pub fn init() -> Presence {
+pub fn init(enabled: bool) -> Presence {
     let (tx, rx) = mpsc::channel();
     let _ = thread::Builder::new()
-        .name("bitchord-discord-ipc".into())
-        .spawn(move || worker(rx));
+        .name("platocord-discord-ipc".into())
+        .spawn(move || worker(rx, enabled));
     Presence { tx }
 }
 
 pub fn update(presence: &Presence, state: &MediaState) {
     let _ = presence.tx.send(Command::Update(Snapshot::from_media(state)));
+}
+
+pub fn set_enabled<R: Runtime>(app: &AppHandle<R>, enabled: bool) {
+    if let Some(presence) = app.try_state::<Presence>() {
+        let _ = presence.tx.send(Command::SetEnabled(enabled));
+    }
 }
 
 pub fn shutdown<R: Runtime>(app: &AppHandle<R>) {
@@ -104,19 +111,41 @@ pub fn shutdown<R: Runtime>(app: &AppHandle<R>) {
 
 // ---- Worker loop ---------------------------------------------------------------
 
-fn worker(rx: mpsc::Receiver<Command>) {
+fn effective_snapshot(enabled: bool, snapshot: &Snapshot) -> Option<Value> {
+    if !enabled {
+        return None;
+    }
+    build_activity(snapshot)
+}
+
+fn worker(rx: mpsc::Receiver<Command>, initial_enabled: bool) {
     let mut conn: Option<IpcConn> = None;
     let mut last_attempt: Option<Instant> = None;
     let mut last_sent: Option<Snapshot> = None;
+    let mut latest: Option<Snapshot> = None;
+    let mut enabled = initial_enabled;
     let mut has_active_card = false;
     let mut seq: u64 = 0;
 
     while let Ok(mut cmd) = rx.recv() {
-        // Coalesce bursts (metadata + position + playback arriving back-to-back).
+        // Coalesce bursts (metadata + position + playback arriving back-to-back),
+        // without dropping a Shutdown or SetEnabled transition.
         while let Ok(next) = rx.try_recv() {
-            cmd = next;
-            if matches!(cmd, Command::Shutdown) {
-                break;
+            match next {
+                Command::Shutdown => {
+                    cmd = Command::Shutdown;
+                    break;
+                }
+                Command::SetEnabled(next_enabled) => {
+                    enabled = next_enabled;
+                    cmd = Command::SetEnabled(next_enabled);
+                }
+                Command::Update(snap) => {
+                    latest = Some(snap.clone());
+                    if matches!(cmd, Command::Update(_)) {
+                        cmd = Command::Update(snap);
+                    }
+                }
             }
         }
 
@@ -131,7 +160,48 @@ fn worker(rx: mpsc::Receiver<Command>) {
                 }
                 return;
             }
+            Command::SetEnabled(next_enabled) => {
+                enabled = next_enabled;
+                if !enabled {
+                    last_sent = None;
+                    if has_active_card && let Some(pipe) = conn.as_mut() {
+                        seq += 1;
+                        if pipe.send_activity(None, seq).is_ok() {
+                            has_active_card = false;
+                        } else {
+                            conn = None;
+                            has_active_card = false;
+                        }
+                    }
+                    continue;
+                }
+                let Some(snapshot) = latest.clone() else { continue };
+                if !snapshot.is_active() {
+                    continue;
+                }
+                if conn.is_none() {
+                    conn = IpcConn::connect().ok();
+                    last_attempt = Some(Instant::now());
+                }
+                let activity = effective_snapshot(enabled, &snapshot);
+                let active_now = activity.is_some();
+                if let Some(pipe) = conn.as_mut() {
+                    seq += 1;
+                    if pipe.send_activity(activity, seq).is_ok() {
+                        has_active_card = active_now;
+                        last_sent = Some(snapshot);
+                    } else {
+                        conn = None;
+                        has_active_card = false;
+                        last_sent = None;
+                    }
+                }
+            }
             Command::Update(snapshot) => {
+                latest = Some(snapshot.clone());
+                if !enabled {
+                    continue;
+                }
                 if !should_publish(last_sent.as_ref(), &snapshot) {
                     continue;
                 }
@@ -153,7 +223,7 @@ fn worker(rx: mpsc::Receiver<Command>) {
                     }
                 }
 
-                let activity = build_activity(&snapshot);
+                let activity = effective_snapshot(enabled, &snapshot);
                 let active_now = activity.is_some();
                 seq += 1;
                 if let Some(pipe) = conn.as_mut() {
@@ -382,7 +452,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        OP_FRAME, Snapshot, build_activity, clamp_field, encode_frame, read_frame, should_publish,
+        OP_FRAME, Snapshot, build_activity, clamp_field, effective_snapshot, encode_frame,
+        read_frame, should_publish,
     };
 
     fn sample_snapshot() -> Snapshot {
@@ -480,5 +551,12 @@ mod tests {
         seeked.captured_at = base + Duration::from_secs(5);
         seeked.position = Some(90.0);
         assert!(should_publish(Some(&prev), &seeked));
+    }
+
+    #[test]
+    fn disabled_presence_suppresses_activity() {
+        let snap = sample_snapshot();
+        assert!(effective_snapshot(true, &snap).is_some());
+        assert!(effective_snapshot(false, &snap).is_none());
     }
 }

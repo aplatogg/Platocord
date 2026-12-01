@@ -53,4 +53,14 @@ pub fn set_background<R: Runtime>(window: &Window<R>, background: bool) {
             let _ = core.SetMemoryUsageTargetLevel(level);
         }
     });
+    if background {
+        unsafe {
+            windows_sys::Win32::System::Memory::SetProcessWorkingSetSizeEx(
+                windows_sys::Win32::System::Threading::GetCurrentProcess(),
+                usize::MAX,
+                usize::MAX,
+                0,
+            );
+        }
+    }
 }

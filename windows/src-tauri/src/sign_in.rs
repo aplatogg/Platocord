@@ -186,9 +186,10 @@ fn session_fingerprint<R: Runtime>(app: &AppHandle<R>, url: &Url, provider: &Pro
 
 /// Tells the sheet's header which site it is on (it follows every navigation), and whether that is off the sign-in.
 fn show<R: Runtime>(app: &AppHandle<R>, provider: &Provider, host: &str, away: bool) {
-    if let Some(frame) = app.get_webview(FRAME) {
-        // Debug-formatted &str is a valid JS string literal for the ASCII hostnames and names here.
-        let _ = frame.eval(format!("show({:?}, {:?}, {away})", provider.name, host));
+    if let Some(frame) = app.get_webview(FRAME)
+        && let (Ok(name_json), Ok(host_json)) = (serde_json::to_string(provider.name), serde_json::to_string(host))
+    {
+        let _ = frame.eval(format!("show({name_json}, {host_json}, {away})"));
     }
 }
 

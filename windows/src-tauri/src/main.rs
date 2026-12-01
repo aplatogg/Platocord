@@ -13,6 +13,7 @@ mod files;
 mod logs;
 mod media_session;
 mod memory;
+mod prefs;
 mod sign_in;
 mod title_bar;
 mod tray;
@@ -41,18 +42,37 @@ fn main() {
         .register_uri_scheme_protocol(sign_in::SCHEME, |_ctx, _request| sign_in::serve())
         .invoke_handler(tauri::generate_handler![media_session::media_session])
         .on_window_event(|window, event| {
-            if let WindowEvent::Resized(_) = event {
-                sign_in::relayout(window.app_handle());
-                memory::follow_window(window);
+            match event {
+                WindowEvent::Resized(_) => {
+                    sign_in::relayout(window.app_handle());
+                    memory::follow_window(window);
+                }
+                WindowEvent::CloseRequested { api, .. } => {
+                    if window
+                        .app_handle()
+                        .try_state::<prefs::PrefsState>()
+                        .is_some_and(|p| p.get().close_to_tray)
+                    {
+                        api.prevent_close();
+                        tray::hide_window(window.app_handle());
+                    }
+                }
+                WindowEvent::ThemeChanged(theme) => {
+                    title_bar::sync_theme(window, *theme);
+                }
+                _ => {}
             }
         })
         .setup(|app| {
             // The identity the installer gives the Start menu and desktop shortcuts, so Windows
-            // names the media controls and update notifications "BitChord", with its icon.
+            // names the media controls and update notifications "Platocord", with its icon.
             let app_id: Vec<u16> = app.config().identifier.encode_utf16().chain([0]).collect();
             unsafe { windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(app_id.as_ptr()) };
 
-            app.manage(discord_rpc::init());
+            let desktop_prefs = prefs::PrefsState::load(app.handle());
+            let initial_prefs = desktop_prefs.get();
+            app.manage(desktop_prefs);
+            app.manage(discord_rpc::init(initial_prefs.discord_rpc));
 
             // scripts/build.mjs bundles the built extension at resources/extensions/bitchord.
             let extensions = app.path().resource_dir()?.join("extensions");
@@ -79,6 +99,9 @@ fn main() {
             }
             if let Some(window) = app.get_window("main") {
                 title_bar::apply(&window);
+                if initial_prefs.always_on_top {
+                    let _ = window.set_always_on_top(true);
+                }
                 media_session::init(app.handle(), &window)?;
             }
             let _ = tray::init(app.handle());

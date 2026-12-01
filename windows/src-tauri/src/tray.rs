@@ -3,40 +3,68 @@
 //! hidden state as minimising (`memory::set_background`), so music keeps playing
 //! at idle CPU and low RAM without occupying the taskbar.
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use crate::media_session::{self, MediaState};
-use crate::memory;
+use crate::{discord_rpc, memory, prefs};
 
 const TRAY_ID: &str = "platocord-tray";
 const ID_NOW_PLAYING: &str = "tray_now_playing";
 const ID_PLAY_PAUSE: &str = "tray_play_pause";
 const ID_NEXT: &str = "tray_next";
 const ID_PREVIOUS: &str = "tray_previous";
+const ID_CLOSE_TO_TRAY: &str = "tray_close_to_tray";
+const ID_DISCORD_RPC: &str = "tray_discord_rpc";
+const ID_ALWAYS_ON_TOP: &str = "tray_always_on_top";
+const ID_AUTOSTART: &str = "tray_autostart";
 const ID_TOGGLE_WINDOW: &str = "tray_toggle_window";
 const ID_QUIT: &str = "tray_quit";
 
 pub struct TrayState {
     now_playing: MenuItem<Wry>,
     play_pause: MenuItem<Wry>,
+    close_to_tray: CheckMenuItem<Wry>,
+    discord_rpc: CheckMenuItem<Wry>,
+    always_on_top: CheckMenuItem<Wry>,
+    autostart: CheckMenuItem<Wry>,
     toggle_window: MenuItem<Wry>,
 }
 
 pub fn init(app: &AppHandle<Wry>) -> tauri::Result<()> {
+    let saved = app.state::<prefs::PrefsState>().get();
     let now_playing = MenuItem::with_id(app, ID_NOW_PLAYING, "Platocord", false, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let play_pause = MenuItem::with_id(app, ID_PLAY_PAUSE, "Play", true, None::<&str>)?;
     let next = MenuItem::with_id(app, ID_NEXT, "Next Track", true, None::<&str>)?;
     let previous = MenuItem::with_id(app, ID_PREVIOUS, "Previous Track", true, None::<&str>)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
+    let close_to_tray = CheckMenuItem::with_id(app, ID_CLOSE_TO_TRAY, "Close to Tray", true, saved.close_to_tray, None::<&str>)?;
+    let discord_rpc = CheckMenuItem::with_id(app, ID_DISCORD_RPC, "Discord Rich Presence", true, saved.discord_rpc, None::<&str>)?;
+    let always_on_top = CheckMenuItem::with_id(app, ID_ALWAYS_ON_TOP, "Pin on Top", true, saved.always_on_top, None::<&str>)?;
+    let autostart = CheckMenuItem::with_id(app, ID_AUTOSTART, "Start with Windows", true, prefs::is_autostart_enabled(), None::<&str>)?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
     let toggle_window = MenuItem::with_id(app, ID_TOGGLE_WINDOW, "Hide Platocord", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, ID_QUIT, "Quit Platocord", true, None::<&str>)?;
 
     let menu = Menu::with_items(
         app,
-        &[&now_playing, &sep1, &play_pause, &next, &previous, &sep2, &toggle_window, &quit],
+        &[
+            &now_playing,
+            &sep1,
+            &play_pause,
+            &next,
+            &previous,
+            &sep2,
+            &close_to_tray,
+            &discord_rpc,
+            &always_on_top,
+            &autostart,
+            &sep3,
+            &toggle_window,
+            &quit,
+        ],
     )?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
@@ -60,7 +88,15 @@ pub fn init(app: &AppHandle<Wry>) -> tauri::Result<()> {
     }
 
     builder.build(app)?;
-    app.manage(TrayState { now_playing, play_pause, toggle_window });
+    app.manage(TrayState {
+        now_playing,
+        play_pause,
+        close_to_tray,
+        discord_rpc,
+        always_on_top,
+        autostart,
+        toggle_window,
+    });
     Ok(())
 }
 
@@ -145,6 +181,38 @@ fn handle_menu(app: &AppHandle<Wry>, id: &str) {
         }
         ID_NEXT => media_session::dispatch_action(app, "nexttrack"),
         ID_PREVIOUS => media_session::dispatch_action(app, "previoustrack"),
+        ID_CLOSE_TO_TRAY => {
+            if let (Some(prefs), Some(tray)) = (app.try_state::<prefs::PrefsState>(), app.try_state::<TrayState>()) {
+                let next = !prefs.get().close_to_tray;
+                prefs.set_close_to_tray(next);
+                let _ = tray.close_to_tray.set_checked(next);
+            }
+        }
+        ID_DISCORD_RPC => {
+            if let (Some(prefs), Some(tray)) = (app.try_state::<prefs::PrefsState>(), app.try_state::<TrayState>()) {
+                let next = !prefs.get().discord_rpc;
+                prefs.set_discord_rpc(next);
+                let _ = tray.discord_rpc.set_checked(next);
+                discord_rpc::set_enabled(app, next);
+            }
+        }
+        ID_ALWAYS_ON_TOP => {
+            if let (Some(prefs), Some(tray)) = (app.try_state::<prefs::PrefsState>(), app.try_state::<TrayState>()) {
+                let next = !prefs.get().always_on_top;
+                prefs.set_always_on_top(next);
+                let _ = tray.always_on_top.set_checked(next);
+                if let Some(window) = app.get_window("main") {
+                    let _ = window.set_always_on_top(next);
+                }
+            }
+        }
+        ID_AUTOSTART => {
+            if let Some(tray) = app.try_state::<TrayState>() {
+                let next = !prefs::is_autostart_enabled();
+                let _ = prefs::set_autostart(next);
+                let _ = tray.autostart.set_checked(prefs::is_autostart_enabled());
+            }
+        }
         ID_TOGGLE_WINDOW => toggle_visibility(app),
         ID_QUIT => app.exit(0),
         _ => {}
