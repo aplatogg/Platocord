@@ -105,5 +105,9 @@ const config = dev
   : { version };
 writeFileSync(override, JSON.stringify(config, null, 2));
 
-if (!dev) pnpm(['--dir', join(web, 'app'), 'build'], { env: appEnv });
+if (!dev) {
+  pnpm(['--dir', join(web, 'app'), 'build'], { env: appEnv });
+  // AutoMix ONNX models (~32 MB) download on demand and cache in the browser Cache API.
+  rmSync(join(web, 'app', 'dist', 'models'), { recursive: true, force: true });
+}
 tauri(dev ? 'dev' : 'build', '--config', override);

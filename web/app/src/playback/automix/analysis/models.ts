@@ -166,7 +166,11 @@ export function beatSpectrogram(samples: Float32Array): { values: Float32Array; 
  * beat_this_int8.onnx also quantized the convolutions and finds no beats;
  * this one matches the float model on 99-100% of beats and every downbeat.
  */
-const BEAT_MODEL_URL = '/models/beat_this_final0_q8.onnx';
+const MODEL_CACHE_NAME = 'platocord-automix-models-v1';
+const REMOTE_MODELS_BASE = 'https://raw.githubusercontent.com/aplatogg/Platocord/main/web/app/public/models';
+const BEAT_MODEL_FILE = 'beat_this_final0_q8.onnx';
+const VOCAL_MODEL_FILE = 'vocals_umxhq_int8.onnx';
+const MIN_MODEL_BYTES = 1024;
 const CHUNK_FRAMES = 1500;
 const BORDER_FRAMES = 6;
 const PEAK_WINDOW = 7;
@@ -174,13 +178,58 @@ const MIN_BEATS = 8;
 
 let beatSession: Promise<ort.InferenceSession | null> | null = null;
 
-function session(url: string): Promise<ort.InferenceSession | null> {
-  return ort.InferenceSession.create(url, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }).catch(
-    (e: unknown) => {
-      console.warn(`automix: model ${url} unavailable`, e);
-      return null;
-    },
-  );
+async function readValidModelResponse(resp: Response): Promise<Uint8Array | null> {
+  if (!resp.ok) return null;
+  const contentType = resp.headers.get('content-type') ?? '';
+  if (contentType.includes('text/html')) return null;
+  const bytes = new Uint8Array(await resp.arrayBuffer());
+  return bytes.byteLength > MIN_MODEL_BYTES ? bytes : null;
+}
+
+async function loadModelBytes(filename: string): Promise<Uint8Array | null> {
+  const localUrl = `/models/${filename}`;
+  const cache = typeof caches !== 'undefined' ? await caches.open(MODEL_CACHE_NAME).catch(() => null) : null;
+
+  if (cache) {
+    const cached = await cache.match(localUrl).catch(() => undefined);
+    if (cached) {
+      const bytes = await readValidModelResponse(cached);
+      if (bytes) return bytes;
+    }
+  }
+
+  for (const url of [localUrl, `${REMOTE_MODELS_BASE}/${filename}`]) {
+    try {
+      const resp = await fetch(url);
+      const clone = resp.clone();
+      const bytes = await readValidModelResponse(resp);
+      if (bytes) {
+        if (cache) {
+          void cache.put(localUrl, clone).catch(() => {});
+        }
+        return bytes;
+      }
+    } catch {
+      // Try next source or fall back to essentia.js.
+    }
+  }
+
+  return null;
+}
+
+async function session(filename: string): Promise<ort.InferenceSession | null> {
+  const bytes = await loadModelBytes(filename);
+  if (!bytes) {
+    console.warn(`automix: model ${filename} unavailable, falling back to essentia`);
+    return null;
+  }
+  return ort.InferenceSession.create(bytes, {
+    executionProviders: ['wasm'],
+    graphOptimizationLevel: 'all',
+  }).catch((e: unknown) => {
+    console.warn(`automix: model ${filename} failed to initialize`, e);
+    return null;
+  });
 }
 
 export interface ModelGrid {
@@ -197,7 +246,10 @@ export interface ModelGrid {
 export async function trackBeats(pcm: Float32Array, offsetSec: number): Promise<ModelGrid | null> {
   const spec = beatSpectrogram(pcm);
   if (!spec) return null;
-  beatSession ??= session(BEAT_MODEL_URL);
+  beatSession ??= session(BEAT_MODEL_FILE).then((s) => {
+    if (!s) beatSession = null;
+    return s;
+  });
   const s = await beatSession;
   if (!s) return null;
 
@@ -325,7 +377,10 @@ export async function vocalCurve(left: Float32Array, right: Float32Array): Promi
   if (left.length <= pad + 1 || left.length !== right.length) return null;
   const frames = Math.floor((left.length + 2 * pad - VOCAL_FFT) / VOCAL_HOP) + 1;
   if (frames > VOCAL_FRAMES) return null;
-  vocalSession ??= session('/models/vocals_umxhq_int8.onnx');
+  vocalSession ??= session(VOCAL_MODEL_FILE).then((s) => {
+    if (!s) vocalSession = null;
+    return s;
+  });
   const s = await vocalSession;
   if (!s) return null;
 
@@ -372,7 +427,9 @@ export async function vocalCurve(left: Float32Array, right: Float32Array): Promi
 /** Dev: the raw model run over the first chunk of [pcm], for checking the front end against the phone. */
 export async function debugBeatLogits(pcm: Float32Array, level: 'disabled' | 'basic' | 'extended' | 'all' = 'all') {
   const spec = beatSpectrogram(pcm)!;
-  const s = await ort.InferenceSession.create(BEAT_MODEL_URL, { executionProviders: ['wasm'], graphOptimizationLevel: level });
+  const bytes = await loadModelBytes(BEAT_MODEL_FILE);
+  if (!bytes) throw new Error('Beat model unavailable');
+  const s = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: level });
   const len = Math.min(CHUNK_FRAMES, spec.frames);
   const out = await s.run({ [s.inputNames[0]!]: new ort.Tensor('float32', spec.values.slice(0, len * BEAT_MELS), [1, len, BEAT_MELS]) });
   return { spec, inputs: s.inputNames, outputs: s.outputNames, beat: out[s.outputNames[0]!]!.data as Float32Array, down: out[s.outputNames[1]!]!.data as Float32Array };
