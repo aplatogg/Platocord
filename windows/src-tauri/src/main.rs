@@ -52,6 +52,7 @@ fn main() {
                         .app_handle()
                         .try_state::<prefs::PrefsState>()
                         .is_some_and(|p| p.get().close_to_tray)
+                        && window.app_handle().try_state::<tray::TrayState>().is_some()
                     {
                         api.prevent_close();
                         tray::hide_window(window.app_handle());
@@ -102,7 +103,7 @@ fn main() {
                 if initial_prefs.always_on_top {
                     let _ = window.set_always_on_top(true);
                 }
-                media_session::init(app.handle(), &window)?;
+                media_session::init(app.handle(), &window);
             }
             let _ = tray::init(app.handle());
             update::spawn(app.handle());

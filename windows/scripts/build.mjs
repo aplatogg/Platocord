@@ -67,8 +67,9 @@ const extensionOut = join(windowsDir, 'build', 'extension');
 rmSync(extensionOut, { recursive: true, force: true });
 cpSync(join(web, 'extension', '.output', 'chrome-mv3'), extensionOut, { recursive: true });
 
-// WebView2 shows no permission prompts, so the optional hosts (lyric providers,
-// Discord) a browser would ask for on grant.html are granted up front instead.
+// WebView2 shows no permission prompts, so the optional hosts (lyric providers)
+// a browser would ask for on grant.html are granted up front instead.
+// Discord is excluded because Platocord uses native Windows Named Pipe IPC.
 const manifestPath = join(extensionOut, 'manifest.json');
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
@@ -81,7 +82,8 @@ if (!manifest.externally_connectable?.matches?.includes(`${SHELL_ORIGIN}/*`)) {
 if (!manifest.key) {
   throw new Error('The extension has no manifest `key`, so its id is no longer the one web/app messages (web/extension/wxt.config.ts).');
 }
-manifest.host_permissions = [...new Set([...(manifest.host_permissions ?? []), ...(manifest.optional_host_permissions ?? [])])];
+const grantedOptional = (manifest.optional_host_permissions ?? []).filter((h) => !h.includes('discord.com'));
+manifest.host_permissions = [...new Set([...(manifest.host_permissions ?? []), ...grantedOptional])];
 delete manifest.optional_host_permissions;
 writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 

@@ -1,21 +1,14 @@
-# BitChord for Windows 11
+# Platocord for Windows 11
 
-A native Windows app built from upstream's own web player (`web/app`) and its
-companion extension (`web/extension`), **both unmodified**, hosted in one
-[Tauri 2](https://tauri.app) window on the system WebView2 (Edge/Chromium).
-
-Upstream retired its Compose desktop app in favour of the web player
-(`e4dd63d8 chore: remove the desktop app now that the web player replaces it`),
-so this port follows the code upstream actually maintains. In a browser, the
-player needs the extension to reach YouTube, Spotify and lyric hosts. WebView2
-loads the same MV3 build the Chrome zip contains, so nothing is reimplemented
-and every upstream fix to the player or the extension arrives on the next build.
+A native Windows app built from the shared web player (`web/app`) and its companion
+extension (`web/extension`), hosted in one [Tauri 2](https://tauri.app) window on
+the system WebView2 (Edge/Chromium). Originally derived from BitChord's Windows port (`#1895`).
 
 ```
-┌─ BitChord.exe (Tauri 2) ─────────────────────────────────────┐
+┌─ platocord.exe (Tauri 2) ────────────────────────────────────┐
 │  WebView2 profile (cookies: YouTube / Spotify sign-in live here)
-│  ├─ http://tauri.localhost  ← web/app/dist   (upstream, as-is)
-│  └─ extension pkddff…kfih   ← web/extension  (upstream, as-is)
+│  ├─ http://tauri.localhost  ← web/app/dist
+│  └─ extension pkddff…kfih   ← web/extension (Chrome MV3 build)
 │        page ⇄ extension: externally_connectable, as in Chrome
 └──────────────────────────────────────────────────────────────┘
 ```

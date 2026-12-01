@@ -1,9 +1,9 @@
 //! A log file a user can attach to a bug report: the player's own diagnostics
 //! (its console lines start "BitChord"), every warning and error, and uncaught
-//! exceptions, written to `%LOCALAPPDATA%\com.music.bitchord.windows\logs\bitchord.log`.
+//! exceptions, written to `%LOCALAPPDATA%\com.aplatogg.platocord\logs\platocord.log`.
 //! It listens through WebView2's DevTools protocol, so the page stays exactly
 //! the web player as shipped. Kept small: at 1 MB the file rolls over to
-//! `bitchord.1.log`, so there are never more than two.
+//! `platocord.1.log`, so there are never more than two.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;

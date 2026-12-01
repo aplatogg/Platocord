@@ -23,7 +23,7 @@ use windows::core::{HSTRING, Ref, Result, factory};
 use crate::{discord_rpc, tray};
 
 pub struct Controls {
-    smtc: SystemMediaTransportControls,
+    smtc: Option<SystemMediaTransportControls>,
     /// The artwork last shown, so a pause doesn't fetch it again.
     artwork: Mutex<Option<String>>,
     /// Mirrors whether the player is currently playing, for tray Play/Pause toggling.
@@ -62,7 +62,7 @@ pub fn dispatch_action<R: Runtime>(app: &AppHandle<R>, action: &str) {
     }
 }
 
-pub fn init<R: Runtime>(app: &AppHandle<R>, window: &Window<R>) -> Result<()> {
+fn create_smtc<R: Runtime>(app: &AppHandle<R>, window: &Window<R>) -> Result<SystemMediaTransportControls> {
     let hwnd = window.hwnd().map_err(|_| windows::core::Error::empty())?;
     let interop = factory::<SystemMediaTransportControls, ISystemMediaTransportControlsInterop>()?;
     let smtc: SystemMediaTransportControls = unsafe { interop.GetForWindow(HWND(hwnd.0)) }?;
@@ -83,12 +83,18 @@ pub fn init<R: Runtime>(app: &AppHandle<R>, window: &Window<R>) -> Result<()> {
         Ok(())
     }))?;
 
+    Ok(smtc)
+}
+
+/// Initializes Windows SMTC as best-effort so systems without Media Feature Pack (Windows N)
+/// still launch normally with Discord IPC and System Tray working.
+pub fn init<R: Runtime>(app: &AppHandle<R>, window: &Window<R>) {
+    let smtc = create_smtc(app, window).ok();
     app.manage(Controls {
         smtc,
         artwork: Mutex::new(None),
         playing: AtomicBool::new(false),
     });
-    Ok(())
 }
 
 #[tauri::command]
@@ -112,7 +118,9 @@ fn secs_to_timespan(secs: f64) -> TimeSpan {
 }
 
 fn update(controls: &Controls, state: &MediaState) -> Result<()> {
-    let smtc = &controls.smtc;
+    let Some(smtc) = controls.smtc.as_ref() else {
+        return Ok(());
+    };
     let has = |action: &str| state.actions.iter().any(|a| a == action);
     smtc.SetIsPlayEnabled(has("play"))?;
     smtc.SetIsPauseEnabled(has("pause"))?;
@@ -125,20 +133,28 @@ fn update(controls: &Controls, state: &MediaState) -> Result<()> {
         _ => MediaPlaybackStatus::Closed,
     })?;
 
+    let timeline = SystemMediaTransportControlsTimelineProperties::new()?;
     if let Some(duration) = state.duration.filter(|d| d.is_finite() && *d > 0.0) {
         let pos = state
             .position
             .filter(|p| p.is_finite() && *p >= 0.0)
             .unwrap_or(0.0)
             .min(duration);
-        let timeline = SystemMediaTransportControlsTimelineProperties::new()?;
         timeline.SetStartTime(secs_to_timespan(0.0))?;
         timeline.SetMinSeekTime(secs_to_timespan(0.0))?;
         timeline.SetEndTime(secs_to_timespan(duration))?;
         timeline.SetMaxSeekTime(secs_to_timespan(duration))?;
         timeline.SetPosition(secs_to_timespan(pos))?;
-        let _ = smtc.UpdateTimelineProperties(&timeline);
+    } else {
+        // Clear any previous track's timeline (e.g. when switching to a live stream).
+        let zero = secs_to_timespan(0.0);
+        timeline.SetStartTime(zero)?;
+        timeline.SetMinSeekTime(zero)?;
+        timeline.SetEndTime(zero)?;
+        timeline.SetMaxSeekTime(zero)?;
+        timeline.SetPosition(zero)?;
     }
+    let _ = smtc.UpdateTimelineProperties(&timeline);
 
     let display = smtc.DisplayUpdater()?;
     display.SetType(MediaPlaybackType::Music)?;

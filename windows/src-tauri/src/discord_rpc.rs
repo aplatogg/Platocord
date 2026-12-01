@@ -8,7 +8,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -127,7 +127,25 @@ fn worker(rx: mpsc::Receiver<Command>, initial_enabled: bool) {
     let mut has_active_card = false;
     let mut seq: u64 = 0;
 
-    while let Ok(mut cmd) = rx.recv() {
+    loop {
+        let should_retry_connect =
+            enabled && conn.is_none() && latest.as_ref().is_some_and(Snapshot::is_active);
+        let mut cmd = if should_retry_connect {
+            match rx.recv_timeout(RECONNECT_COOLDOWN) {
+                Ok(cmd) => cmd,
+                Err(RecvTimeoutError::Timeout) => {
+                    last_sent = None;
+                    let Some(snap) = latest.clone() else { continue };
+                    Command::Update(snap)
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        } else {
+            match rx.recv() {
+                Ok(cmd) => cmd,
+                Err(_) => return,
+            }
+        };
         // Coalesce bursts (metadata + position + playback arriving back-to-back),
         // without dropping a Shutdown or SetEnabled transition.
         while let Ok(next) = rx.try_recv() {
@@ -332,7 +350,7 @@ pub(crate) fn build_activity(snapshot: &Snapshot) -> Option<Value> {
     if let Some(url) = snapshot
         .artwork
         .as_deref()
-        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+        .filter(|u| (u.starts_with("https://") || u.starts_with("http://")) && u.len() <= 256)
     {
         assets.insert("large_image".into(), json!(url));
     }
@@ -383,6 +401,10 @@ pub(crate) fn read_frame<R: Read>(reader: &mut R) -> io::Result<(u32, Value)> {
     Ok((opcode, payload))
 }
 
+pub(crate) fn is_ipc_error(payload: &Value) -> bool {
+    payload.get("evt").and_then(|v| v.as_str()) == Some("ERROR")
+}
+
 struct IpcConn {
     pipe: File,
 }
@@ -400,8 +422,8 @@ impl IpcConn {
                     )?;
                     pipe.write_all(&handshake)?;
                     pipe.flush()?;
-                    let (op, _) = read_frame(&mut pipe)?;
-                    if op == OP_CLOSE {
+                    let (op, resp) = read_frame(&mut pipe)?;
+                    if op == OP_CLOSE || is_ipc_error(&resp) {
                         return Err(io::Error::new(
                             io::ErrorKind::ConnectionRefused,
                             "Discord rejected handshake",
@@ -422,17 +444,20 @@ impl IpcConn {
                 "pid": std::process::id(),
                 "activity": activity,
             },
-            "nonce": format!("bitchord-{seq}"),
+            "nonce": format!("platocord-{seq}"),
         });
         let frame = encode_frame(OP_FRAME, &payload)?;
         self.pipe.write_all(&frame)?;
         self.pipe.flush()?;
-        let (op, _) = read_frame(&mut self.pipe)?;
+        let (op, resp) = read_frame(&mut self.pipe)?;
         if op == OP_CLOSE {
             return Err(io::Error::new(
                 io::ErrorKind::BrokenPipe,
                 "Discord closed IPC",
             ));
+        }
+        if is_ipc_error(&resp) {
+            return Err(io::Error::other("Discord IPC returned ERROR"));
         }
         Ok(())
     }
@@ -453,7 +478,7 @@ mod tests {
 
     use super::{
         OP_FRAME, Snapshot, build_activity, clamp_field, effective_snapshot, encode_frame,
-        read_frame, should_publish,
+        is_ipc_error, read_frame, should_publish,
     };
 
     fn sample_snapshot() -> Snapshot {
@@ -558,5 +583,16 @@ mod tests {
         let snap = sample_snapshot();
         assert!(effective_snapshot(true, &snap).is_some());
         assert!(effective_snapshot(false, &snap).is_none());
+    }
+
+    #[test]
+    fn oversized_artwork_url_is_omitted_and_ipc_errors_are_detected() {
+        let mut snap = sample_snapshot();
+        snap.artwork = Some(format!("https://example.com/{}.jpg", "a".repeat(250)));
+        let activity = build_activity(&snap).unwrap();
+        assert!(activity["assets"].get("large_image").is_none());
+
+        assert!(is_ipc_error(&json!({ "evt": "ERROR", "data": { "code": 4000 } })));
+        assert!(!is_ipc_error(&json!({ "evt": "READY" })));
     }
 }

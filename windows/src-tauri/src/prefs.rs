@@ -15,6 +15,8 @@ use windows_sys::Win32::System::Registry::{
 
 const PREFS_FILE: &str = "desktop-prefs.json";
 const RUN_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const STARTUP_APPROVED_SUBKEY: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const RUN_VALUE_NAME: &str = "Platocord";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -75,7 +77,14 @@ impl PrefsState {
                 let _ = fs::create_dir_all(parent);
             }
             if let Ok(json) = serde_json::to_string_pretty(&snapshot) {
-                let _ = fs::write(path, json);
+                let tmp = path.with_extension("json.tmp");
+                if fs::write(&tmp, json).is_ok() {
+                    if fs::rename(&tmp, path).is_err() {
+                        let _ = fs::remove_file(&tmp);
+                    }
+                } else {
+                    let _ = fs::remove_file(&tmp);
+                }
             }
         }
         snapshot
@@ -96,6 +105,12 @@ impl PrefsState {
 
 fn to_wide_null(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
+}
+
+pub(crate) fn is_startup_approved_bytes(bytes: &[u8]) -> bool {
+    // Windows StartupApproved\Run stores a 12-byte REG_BINARY where an even first byte
+    // (0x02, 0x00, 0x06) means enabled and an odd first byte (0x03, 0x01) means disabled.
+    bytes.first().is_none_or(|b| b & 1 == 0)
 }
 
 pub fn is_autostart_enabled() -> bool {
@@ -119,7 +134,43 @@ pub fn is_autostart_enabled() -> bool {
         )
     };
     unsafe { RegCloseKey(hkey) };
-    query_status == ERROR_SUCCESS && data_type == REG_SZ && data_len > 2
+    if query_status != ERROR_SUCCESS || data_type != REG_SZ || data_len <= 2 {
+        return false;
+    }
+
+    let approved_subkey = to_wide_null(STARTUP_APPROVED_SUBKEY);
+    let mut approved_hkey = std::ptr::null_mut();
+    let approved_status = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            approved_subkey.as_ptr(),
+            0,
+            KEY_QUERY_VALUE,
+            &mut approved_hkey,
+        )
+    };
+    if approved_status != ERROR_SUCCESS {
+        return true;
+    }
+    let mut buf = [0u8; 32];
+    let mut buf_len = buf.len() as u32;
+    let mut approved_type: u32 = 0;
+    let res = unsafe {
+        RegQueryValueExW(
+            approved_hkey,
+            value_name.as_ptr(),
+            std::ptr::null_mut(),
+            &mut approved_type,
+            buf.as_mut_ptr(),
+            &mut buf_len,
+        )
+    };
+    unsafe { RegCloseKey(approved_hkey) };
+    if res == ERROR_SUCCESS && buf_len > 0 {
+        is_startup_approved_bytes(&buf[..buf_len as usize])
+    } else {
+        true
+    }
 }
 
 pub fn set_autostart(enabled: bool) -> bool {
@@ -161,7 +212,7 @@ pub fn set_autostart(enabled: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::DesktopPrefs;
+    use super::{DesktopPrefs, is_startup_approved_bytes};
 
     #[test]
     fn default_prefs_match_expected_behavior() {
@@ -186,5 +237,12 @@ mod tests {
         assert!(partial.close_to_tray);
         assert!(partial.discord_rpc);
         assert!(partial.always_on_top);
+    }
+
+    #[test]
+    fn startup_approved_detects_windows_disable_flag() {
+        assert!(is_startup_approved_bytes(&[0x02, 0, 0, 0]));
+        assert!(!is_startup_approved_bytes(&[0x03, 0, 0, 0]));
+        assert!(is_startup_approved_bytes(&[]));
     }
 }
