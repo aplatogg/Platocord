@@ -129,12 +129,10 @@ fn player_still_reports_through_media_session() {
 }
 
 #[test]
-fn discord_application_id_matches_upstream() {
-    let discord = upstream("web/extension/lib/discord.ts");
-    assert!(
-        discord.contains(crate::discord_rpc::APPLICATION_ID),
-        "web/extension/lib/discord.ts changed APPLICATION_ID; update APPLICATION_ID in src/discord_rpc.rs"
-    );
+fn discord_application_id_is_valid_platocord_snowflake() {
+    let id = crate::discord_rpc::APPLICATION_ID;
+    assert_eq!(id, "1577267178179399771");
+    assert!(!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
 }
 
 #[test]

@@ -17,8 +17,8 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use crate::media_session::MediaState;
 
-/// Discord application ID (defaults to upstream BitChord; swap with a custom Platocord app ID anytime).
-pub(crate) const APPLICATION_ID: &str = "1543679166967193620";
+/// Platocord's Discord application ID.
+pub(crate) const APPLICATION_ID: &str = "1577267178179399771";
 const PROJECT_URL: &str = "https://github.com/aplatogg/Platocord";
 
 const OP_HANDSHAKE: u32 = 0;
