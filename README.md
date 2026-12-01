@@ -18,10 +18,11 @@
 **Platocord** is a lightweight, native-feeling YouTube Music desktop player for Windows 11 built with **Rust + Tauri 2 + system WebView2** — delivering an Apple Music-inspired interface without Electron's 400 MB footprint.
 
 ### Highlights
-- **Ultra-lightweight (~28 MB installer / ~5–10 MB main process RAM in tray):** Uses Windows 11's built-in WebView2 and trims both WebView2 caches and the Windows working set automatically when minimized or hidden to the tray (`~0.2%` CPU, `~143 MB` total while playing minimized).
+- **Ultra-lightweight (~27 MB installer / ~5–10 MB host process RAM in tray, ~143 MB total including WebView2):** Uses Windows 11's built-in WebView2 and trims both WebView2 caches and the Windows working set automatically when minimized or hidden to the tray (`~0.2%` CPU while playing minimized).
 - **Native Discord Rich Presence (`\\.\pipe\discord-ipc-0..9`):** Zero Discord login, zero user tokens, zero extra crates — connects directly to Discord Desktop with album art and live progress timestamps, toggleable from the System Tray.
-- **Windows 11 SMTC & Dynamic Title Bar:** Native media keys, Quick Settings media card, synced timeline properties, and live Acrylic dark/light title bar syncing.
-- **System Tray & Desktop Controls:** Notification-area icon with live track label, Play/Pause, Next, Previous, **Close to Tray**, **Pin on Top**, **Start with Windows**, Show/Hide, and Quit.
+- **Windows 11 SMTC & Dynamic Title Bar:** Native media keys, Quick Settings media card, live seek (`PlaybackPositionChangeRequested`), synced timeline properties, and live Acrylic dark/light title bar syncing.
+- **System Tray & Desktop Controls:** Notification-area icon with live track label, Play/Pause, Next, Previous, **Close to Tray**, **Pin on Top**, **Start with Windows** (`--minimized`), Show/Hide, and Quit.
+- **Focused Windows Desktop Repo:** Contains only `web/`, `shared/`, and `windows/` (Android/TV/WearOS modules removed for a lean, fast-cloning repository).
 - **Full Streaming & Lyrics Experience:** YouTube Music playback, synced word/line lyrics from multiple providers (LRCLIB, BetterLyrics, Musixmatch, LyricsPlus, KuGou, YouTube, Genius fallback), animated artwork, local music folder playback, Google & Spotify sign-in sheets, and Windows 11 Acrylic title bar.
 - **Automated Cloud Releases:** GitHub Actions (`.github/workflows/windows.yml`) builds and attaches `Platocord-<tag>-windows-setup.exe` automatically on every GitHub release.
 

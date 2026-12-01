@@ -12,7 +12,8 @@ use serde::Deserialize;
 use tauri::{AppHandle, Manager, Runtime, State, Window, Wry};
 use windows::Foundation::{TimeSpan, TypedEventHandler, Uri};
 use windows::Media::{
-    MediaPlaybackStatus, MediaPlaybackType, SystemMediaTransportControls, SystemMediaTransportControlsButton,
+    MediaPlaybackStatus, MediaPlaybackType, PlaybackPositionChangeRequestedEventArgs,
+    SystemMediaTransportControls, SystemMediaTransportControlsButton,
     SystemMediaTransportControlsButtonPressedEventArgs, SystemMediaTransportControlsTimelineProperties,
 };
 use windows::Storage::Streams::RandomAccessStreamReference;
@@ -83,6 +84,20 @@ fn create_smtc<R: Runtime>(app: &AppHandle<R>, window: &Window<R>) -> Result<Sys
         Ok(())
     }))?;
 
+    let app_for_seek = app.clone();
+    let _ = smtc.PlaybackPositionChangeRequested(&TypedEventHandler::new(
+        move |_, args: Ref<PlaybackPositionChangeRequestedEventArgs>| {
+            let Some(args) = args.as_ref() else { return Ok(()) };
+            let secs = timespan_to_secs(args.RequestedPlaybackPosition()?);
+            if let Some(main) = app_for_seek.get_webview_window("main") {
+                let _ = main.eval(format!(
+                    "window.__bitchordMediaAction?.(\"seekto\", {{ seekTime: {secs:.3} }})"
+                ));
+            }
+            Ok(())
+        },
+    ));
+
     Ok(smtc)
 }
 
@@ -115,6 +130,11 @@ pub fn media_session(
 fn secs_to_timespan(secs: f64) -> TimeSpan {
     let clamped = secs.max(0.0);
     TimeSpan { Duration: (clamped * 10_000_000.0).round() as i64 }
+}
+
+/// Converts WinRT TimeSpan ticks (100-nanosecond intervals) back into seconds.
+fn timespan_to_secs(span: TimeSpan) -> f64 {
+    (span.Duration.max(0) as f64) / 10_000_000.0
 }
 
 fn update(controls: &Controls, state: &MediaState) -> Result<()> {
@@ -172,4 +192,16 @@ fn update(controls: &Controls, state: &MediaState) -> Result<()> {
         shown.clone_from(&state.artwork);
     }
     display.Update()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{secs_to_timespan, timespan_to_secs};
+
+    #[test]
+    fn timespan_conversion_round_trips_seconds() {
+        let span = secs_to_timespan(123.45);
+        assert!((timespan_to_secs(span) - 123.45).abs() < 0.001);
+        assert_eq!(timespan_to_secs(secs_to_timespan(-5.0)), 0.0);
+    }
 }

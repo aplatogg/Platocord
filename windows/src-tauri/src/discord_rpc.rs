@@ -184,7 +184,7 @@ fn worker(rx: mpsc::Receiver<Command>, initial_enabled: bool) {
                     last_sent = None;
                     if has_active_card && let Some(pipe) = conn.as_mut() {
                         seq += 1;
-                        if pipe.send_activity(None, seq).is_ok() {
+                        if pipe.send_activity(None, seq) == SendOutcome::Ok {
                             has_active_card = false;
                         } else {
                             conn = None;
@@ -205,13 +205,20 @@ fn worker(rx: mpsc::Receiver<Command>, initial_enabled: bool) {
                 let active_now = activity.is_some();
                 if let Some(pipe) = conn.as_mut() {
                     seq += 1;
-                    if pipe.send_activity(activity, seq).is_ok() {
-                        has_active_card = active_now;
-                        last_sent = Some(snapshot);
-                    } else {
-                        conn = None;
-                        has_active_card = false;
-                        last_sent = None;
+                    match pipe.send_activity(activity, seq) {
+                        SendOutcome::Ok => {
+                            has_active_card = active_now;
+                            last_sent = Some(snapshot);
+                        }
+                        SendOutcome::PayloadRejected => {
+                            // Keep pipe open and record last_sent so rejected payloads don't loop.
+                            last_sent = Some(snapshot);
+                        }
+                        SendOutcome::Disconnected => {
+                            conn = None;
+                            has_active_card = false;
+                            last_sent = None;
+                        }
                     }
                 }
             }
@@ -245,14 +252,20 @@ fn worker(rx: mpsc::Receiver<Command>, initial_enabled: bool) {
                 let active_now = activity.is_some();
                 seq += 1;
                 if let Some(pipe) = conn.as_mut() {
-                    if pipe.send_activity(activity, seq).is_ok() {
-                        has_active_card = active_now;
-                        last_sent = Some(snapshot);
-                    } else {
-                        // Discord closed or restarted: drop the handle and retry on the next eligible update.
-                        conn = None;
-                        has_active_card = false;
-                        last_sent = None;
+                    match pipe.send_activity(activity, seq) {
+                        SendOutcome::Ok => {
+                            has_active_card = active_now;
+                            last_sent = Some(snapshot);
+                        }
+                        SendOutcome::PayloadRejected => {
+                            last_sent = Some(snapshot);
+                        }
+                        SendOutcome::Disconnected => {
+                            // Discord closed or restarted: drop the handle and retry on the next eligible update.
+                            conn = None;
+                            has_active_card = false;
+                            last_sent = None;
+                        }
                     }
                 }
             }
@@ -405,6 +418,13 @@ pub(crate) fn is_ipc_error(payload: &Value) -> bool {
     payload.get("evt").and_then(|v| v.as_str()) == Some("ERROR")
 }
 
+#[derive(Debug, PartialEq)]
+enum SendOutcome {
+    Ok,
+    PayloadRejected,
+    Disconnected,
+}
+
 struct IpcConn {
     pipe: File,
 }
@@ -437,7 +457,7 @@ impl IpcConn {
         Err(last_err)
     }
 
-    fn send_activity(&mut self, activity: Option<Value>, seq: u64) -> io::Result<()> {
+    fn send_activity(&mut self, activity: Option<Value>, seq: u64) -> SendOutcome {
         let payload = json!({
             "cmd": "SET_ACTIVITY",
             "args": {
@@ -446,20 +466,18 @@ impl IpcConn {
             },
             "nonce": format!("platocord-{seq}"),
         });
-        let frame = encode_frame(OP_FRAME, &payload)?;
-        self.pipe.write_all(&frame)?;
-        self.pipe.flush()?;
-        let (op, resp) = read_frame(&mut self.pipe)?;
-        if op == OP_CLOSE {
-            return Err(io::Error::new(
-                io::ErrorKind::BrokenPipe,
-                "Discord closed IPC",
-            ));
+        let Ok(frame) = encode_frame(OP_FRAME, &payload) else {
+            return SendOutcome::PayloadRejected;
+        };
+        if self.pipe.write_all(&frame).is_err() || self.pipe.flush().is_err() {
+            return SendOutcome::Disconnected;
         }
-        if is_ipc_error(&resp) {
-            return Err(io::Error::other("Discord IPC returned ERROR"));
+        match read_frame(&mut self.pipe) {
+            Ok((op, _)) if op == OP_CLOSE => SendOutcome::Disconnected,
+            Ok((_, resp)) if is_ipc_error(&resp) => SendOutcome::PayloadRejected,
+            Ok(_) => SendOutcome::Ok,
+            Err(_) => SendOutcome::Disconnected,
         }
-        Ok(())
     }
 
     fn close(mut self) -> io::Result<()> {

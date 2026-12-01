@@ -19,7 +19,7 @@
 :root {
   /* ---- Type ------------------------------------------------------------ */
   /* The face is bundled (global.css); the rest catch scripts it has no glyphs for. */
-  --font-family: 'BitChord SF Pro', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 
   /*
    * font: <weight> <size>/<line-height>, and each style's letter spacing.

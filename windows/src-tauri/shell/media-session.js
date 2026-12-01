@@ -100,6 +100,6 @@
     };
   }
 
-  // media_session.rs and tray.rs call this for Windows' buttons: play, pause, nexttrack, previoustrack, stop.
-  window.__bitchordMediaAction = (action) => handlers.get(action)?.({ action });
+  // media_session.rs and tray.rs call this for Windows' buttons: play, pause, nexttrack, previoustrack, stop, seekto.
+  window.__bitchordMediaAction = (action, details) => handlers.get(action)?.({ action, ...(details ?? {}) });
 })();

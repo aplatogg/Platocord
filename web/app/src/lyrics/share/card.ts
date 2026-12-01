@@ -20,7 +20,7 @@ export const FRAME_W = 1080;
 export const frameHeight = (format: ShareFormat) => (format === 'story' ? 1920 : 1080);
 
 /** LyricsPanel's LYRIC_FONT: the phone's lyric typeface, then the app's. */
-const FONT = "'BitChord SF Pro Display', 'DM Sans', system-ui, sans-serif";
+const FONT = "'DM Sans Display', 'DM Sans', system-ui, sans-serif";
 
 export interface CardInput {
   /** From pickShareLines: what goes on the card. */
@@ -128,7 +128,7 @@ export class LyricsCard {
       baseline += lineH;
       ctx.font = `700 30px ${FONT}`;
       ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-      ctx.fillText('BitChord', textX, baseline);
+      ctx.fillText('Platocord', textX, baseline);
     }
 
     // The rows from the top of the panel down.

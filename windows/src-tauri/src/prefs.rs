@@ -187,7 +187,7 @@ pub fn set_autostart(enabled: bool) -> bool {
             unsafe { RegCloseKey(hkey) };
             return false;
         };
-        let command = format!("\"{}\"", exe.display());
+        let command = format!("\"{}\" --minimized", exe.display());
         let wide = to_wide_null(&command);
         let byte_len = (wide.len() * size_of::<u16>()) as u32;
         let res = unsafe {

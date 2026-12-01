@@ -75,11 +75,14 @@ fn main() {
             app.manage(desktop_prefs);
             app.manage(discord_rpc::init(initial_prefs.discord_rpc));
 
+            let start_minimized = std::env::args().any(|a| a == "--minimized");
+
             // scripts/build.mjs bundles the built extension at resources/extensions/bitchord.
             let extensions = app.path().resource_dir()?.join("extensions");
             let handle = app.handle().clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Platocord")
+                .visible(!start_minimized)
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(400.0, 600.0)
                 .additional_browser_args(BROWSER_ARGS)
@@ -105,7 +108,10 @@ fn main() {
                 }
                 media_session::init(app.handle(), &window);
             }
-            let _ = tray::init(app.handle());
+            let tray_ok = tray::init(app.handle()).is_ok();
+            if start_minimized && tray_ok {
+                tray::hide_window(app.handle());
+            }
             update::spawn(app.handle());
             Ok(())
         })
