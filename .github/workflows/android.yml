@@ -1,0 +1,117 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'app/**'
+      - 'shared/**'
+      - 'sharedUi/**'
+      - 'native/**'
+      - 'wearos/protocol/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths: *paths
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android · build universal APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: >
+            platforms;android-36
+            platforms;android-37
+            build-tools;36.0.0
+            cmake;3.22.1
+            ndk;27.2.12479018
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > platocord-release.jks
+            cat > keystore.properties <<EOF
+          storeFile=platocord-release.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+          else
+            echo "::notice::ANDROID_KEYSTORE_BASE64 not set; signing with ephemeral CI keystore."
+            keytool -genkeypair -v -keystore platocord-release.jks \
+              -storepass platocord-ci -keypass platocord-ci \
+              -alias platocord -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Platocord, OU=Mobile, O=aplatogg, L=ID, S=ID, C=ID"
+            cat > keystore.properties <<EOF
+          storeFile=platocord-release.jks
+          storePassword=platocord-ci
+          keyAlias=platocord
+          keyPassword=platocord-ci
+          EOF
+          fi
+
+      - name: Build universal APK
+        run: ./gradlew :app:assembleProdRelease --no-daemon
+
+      - name: Stage APK
+        run: |
+          mkdir -p dist-apk
+          APK=$(find app/build/outputs/apk/prod/release -name '*universal*.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            APK=$(find app/build/outputs/apk/prod/release -name '*.apk' | head -n 1)
+          fi
+          cp "$APK" dist-apk/Platocord-android-universal.apk
+          ls -lh dist-apk/Platocord-android-universal.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: platocord-android
+          path: dist-apk/Platocord-android-universal.apk
+
+  release:
+    name: Android · attach APK to the release
+    needs: android
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: platocord-android
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cp Platocord-android-universal.apk "Platocord-$TAG-android-universal.apk"
+          gh release upload "$TAG" "Platocord-$TAG-android-universal.apk" --clobber --repo "$GITHUB_REPOSITORY"
