@@ -66,7 +66,7 @@ function ChooseFolder() {
     <div className={stateStyles.state}>
       <p className={stateStyles.title}>Play the music on this computer</p>
       <p className={stateStyles.detail}>
-        Choose a folder and BitChord lists its songs here, with their albums, artists and covers. It only ever reads the folder; nothing leaves this
+        Choose a folder and Platocord lists its songs here, with their albums, artists and covers. It only ever reads the folder; nothing leaves this
         device.
       </p>
       <button type="button" className={stateStyles.button} onClick={() => void chooseFolder()}>
@@ -116,7 +116,7 @@ export default function LocalMusicPage() {
     return (
       <>
         <PageHeader title="Local Music" />
-        <EmptyState title="This browser can’t open folders" detail="Local Music needs Chrome or Edge on a computer, or the BitChord app for Windows." />
+        <EmptyState title="This browser can’t open folders" detail="Local Music needs Chrome or Edge on a computer, or the Platocord app for Windows." />
       </>
     );
   }

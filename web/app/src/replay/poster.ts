@@ -123,7 +123,7 @@ function cover(ctx: Ctx, image: HTMLImageElement | null | undefined, x: number, 
 
 function brand(ctx: Ctx, y: number) {
   ctx.textAlign = 'right';
-  text(ctx, 'BitChord', W - MARGIN, y, 800, 40, 'rgb(255 255 255 / 0.8)');
+  text(ctx, 'Platocord', W - MARGIN, y, 800, 40, 'rgb(255 255 255 / 0.8)');
   ctx.textAlign = 'left';
 }
 

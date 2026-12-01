@@ -100,7 +100,7 @@ function BackupFileSection() {
     setBusy(true);
     try {
       const summary = await importBackup(await file.text());
-      setLine({ text: `Restored ${months(summary.months)} of listening and ${summary.settings} settings${summary.from ? ` from BitChord ${summary.from}` : ''}.`, failed: false });
+      setLine({ text: `Restored ${months(summary.months)} of listening and ${summary.settings} settings${summary.from ? ` from Platocord ${summary.from}` : ''}.`, failed: false });
     } catch (e) {
       setLine({ text: messageOf(e), failed: true });
     } finally {
@@ -116,7 +116,7 @@ function BackupFileSection() {
             Export
           </button>
         </Row>
-        <Row icon={FileDown} title="Import Backup" detail="From BitChord on any device, or the Android app. Replaces what’s here.">
+        <Row icon={FileDown} title="Import Backup" detail="From Platocord / BitChord on any device, or the Android app. Replaces what’s here.">
           <button className={settingsUi.inlineButton} disabled={busy} onClick={() => picker.current?.click()}>
             Import
           </button>
@@ -137,7 +137,7 @@ function BackupFileSection() {
         <p className={line.failed ? error : settingsUi.footer}>{line.text}</p>
       ) : (
         <p className={settingsUi.footer}>
-          The same file the BitChord app makes. Settings this player doesn’t have are kept in it as they were, so a backup that
+          The same file the Platocord / BitChord app makes. Settings this player doesn’t have are kept in it as they were, so a backup that
           passes through here still restores everything on your phone.
         </p>
       )}
@@ -226,7 +226,7 @@ function DriveSection() {
 
       <Group header="Account">
         {!connected ? (
-          <Row icon={Cloud} title="Connect Google Drive" detail="Back up to a hidden folder only BitChord can see.">
+          <Row icon={Cloud} title="Connect Google Drive" detail="Back up to a hidden folder only Platocord can see.">
             <button className={settingsUi.inlineButton} onClick={() => connect()}>
               Connect
             </button>
@@ -289,7 +289,7 @@ function DriveSection() {
 
       <Group
         header="Auto Sync"
-        footer="While BitChord is open: when it opens, then on this schedule. Other devices’ listening comes down at least twice a day. Nothing syncs while BitChord is closed."
+        footer="While Platocord is open: when it opens, then on this schedule. Other devices’ listening comes down at least twice a day. Nothing syncs while Platocord is closed."
       >
         <ChoiceRow icon={CalendarClock} title="Back Up" options={FREQUENCIES} value={s.frequency} onChange={setFrequency} />
       </Group>

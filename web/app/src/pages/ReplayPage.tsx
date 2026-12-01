@@ -31,8 +31,8 @@ const CHART_LENGTH = 5;
 const EMPTY_DETAIL: Record<ReplayPeriod, string> = {
   week: 'Play a few more songs this week to unlock your Replay.',
   month: 'Play a few more songs this month to unlock your Replay.',
-  year: 'Listen a little more and BitChord will turn your history into a Replay.',
-  all: 'Listen a little more and BitChord will turn your history into a Replay.',
+  year: 'Listen a little more and Platocord will turn your history into a Replay.',
+  all: 'Listen a little more and Platocord will turn your history into a Replay.',
 };
 
 /** Charts and notes keep to a readable measure in a wide window. */
@@ -116,7 +116,7 @@ export default function ReplayPage() {
 function useHolder(): string {
   const yt = useYtAuth();
   const account = yt.state === 'ready' && yt.auth.signedIn ? yt.auth.active?.name : null;
-  return account || partySettings().nickname.trim() || 'BitChord listener';
+  return account || partySettings().nickname.trim() || 'Platocord listener';
 }
 
 /**

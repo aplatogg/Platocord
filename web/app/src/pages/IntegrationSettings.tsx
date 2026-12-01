@@ -223,7 +223,7 @@ export function DiscordSettings() {
           <FieldRow icon={Type} title="Name">
             <input
               className={settingsUi.input}
-              placeholder="BitChord"
+              placeholder="Platocord"
               value={options.activityName}
               onChange={(e) => set({ activityName: e.currentTarget.value })}
             />
@@ -247,12 +247,12 @@ export function DiscordSettings() {
               />
             </FieldRow>
           )}
-          <Toggle icon={Link} label="BitChord button" checked={options.button2Visible} onChange={(v) => set({ button2Visible: v })} />
+          <Toggle icon={Link} label="Platocord button" checked={options.button2Visible} onChange={(v) => set({ button2Visible: v })} />
           {options.button2Visible && (
-            <FieldRow icon={Type} title="BitChord button text">
+            <FieldRow icon={Type} title="Platocord button text">
               <input
                 className={settingsUi.input}
-                placeholder="Visit BitChord"
+                placeholder="Visit Platocord"
                 value={options.button2Text}
                 onChange={(e) => set({ button2Text: e.currentTarget.value })}
               />

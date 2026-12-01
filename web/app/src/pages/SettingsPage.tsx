@@ -204,7 +204,7 @@ function AccountGroup() {
       <LinkRow
         to="/extension"
         icon={Puzzle}
-        title="BitChord Extension"
+        title="Platocord Extension"
         value={present ? `v${extension.extension.info.version}` : 'Not installed'}
         keywords={['extension', 'addon', 'chrome', 'firefox', 'update']}
       />
@@ -220,7 +220,7 @@ function AccountGroup() {
         label="Share Listening Activity to YouTube"
         detail={
           present && !extension.extension.info.capabilities.includes('yt.stats')
-            ? 'Update the BitChord extension to share: this version can’t send plays to YouTube.'
+            ? 'Update the Platocord extension to share: this version can’t send plays to YouTube.'
             : 'Songs you play here go to your YouTube Music history and shape its recommendations.'
         }
         keywords={['history', 'recommendations', 'scrobble']}

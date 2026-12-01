@@ -26,7 +26,7 @@ export function LocalMusicSettings() {
         <SettingsRow
           icon={Folder}
           title="Local music folder"
-          detail="This browser can’t open folders. Local Music needs Chrome or Edge on a computer, or the BitChord app for Windows."
+          detail="This browser can’t open folders. Local Music needs Chrome or Edge on a computer, or the Platocord app for Windows."
           keywords={['folder', 'offline', 'files', 'local']}
         />
       </Group>

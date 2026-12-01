@@ -234,12 +234,12 @@ export function Sidebar() {
           </div>
         </div>
         <div className="flex flex-col gap-2 pt-3 pr-3 pb-5 pl-5 rail:items-center rail:px-3">
-          <SidebarLink to="/extension" className={`${item} relative rail:w-full`} title={rail ? 'BitChord Extension' : undefined} onClick={close}>
+          <SidebarLink to="/extension" className={`${item} relative rail:w-full`} title={rail ? 'Platocord Extension' : undefined} onClick={close}>
             {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}
             <span className={icon}>
               <MdOutlineExtension size={18} />
             </span>
-            <span className={navLabel}>BitChord Extension</span>
+            <span className={navLabel}>Platocord Extension</span>
             {update.state === 'available' && (
               // On the rail the badge shrinks to a dot on the glyph's corner; its text stays for assistive tech.
               <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-on-key rail:absolute rail:top-1 rail:right-1.5 rail:size-2 rail:overflow-hidden rail:p-0 rail:text-transparent" title={`Version ${update.latest.version} is available`}>

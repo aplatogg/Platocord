@@ -111,7 +111,7 @@ export function DownloadsSettings() {
   return (
     <Group
       header="Downloads"
-      footer={[...notes, u?.quota ? `BitChord can keep up to ${formatBytes(u.quota)} here.` : null].filter(Boolean).join(' ') || undefined}
+      footer={[...notes, u?.quota ? `Platocord can keep up to ${formatBytes(u.quota)} here.` : null].filter(Boolean).join(' ') || undefined}
     >
       <Toggle
         icon={CircleArrowDown}
@@ -119,7 +119,7 @@ export function DownloadsSettings() {
         keywords={['liked', 'favorites', 'offline', 'automatic']}
         detail={
           signedIn
-            ? 'Your Liked Music, saved on this device to play without a connection. Checked every 12 hours while BitChord is open.'
+            ? 'Your Liked Music, saved on this device to play without a connection. Checked every 12 hours while Platocord is open.'
             : 'Sign in to YouTube Music here to keep your liked songs downloaded.'
         }
         checked={keepLiked}

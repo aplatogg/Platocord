@@ -120,7 +120,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
         </form>
       </Group>
 
-      <Group header="You" footer="Leave the server empty to use BitChord’s. Anyone joining your party uses the server it’s on.">
+      <Group header="You" footer="Leave the server empty to use Platocord’s. Anyone joining your party uses the server it’s on.">
         <FieldRow icon={UserRound} title="Name in parties">
           <input
             className={settingsUi.input}

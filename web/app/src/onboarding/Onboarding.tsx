@@ -120,7 +120,7 @@ function OnboardingScreen({ onDone }: { onDone: () => void }) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Welcome to BitChord"
+      aria-label="Welcome to Platocord"
       className={`fixed inset-0 z-(--z-modal) overflow-hidden bg-black text-white ${closing ? 'ob-closing' : ''}`}
       onAnimationEnd={(e) => e.target === e.currentTarget && onDone()}
     >
@@ -206,7 +206,7 @@ function NamePage({ name, onName, onNext }: { name: string; onName: (name: strin
         <>
           <LogoMark size={46} className="mt-14 flex-none text-white lg:mt-0" />
           <div className="mt-6">
-            <Title>Millions of songs, stream on BitChord</Title>
+            <Title>Millions of songs, stream on Platocord</Title>
           </div>
         </>
       }
