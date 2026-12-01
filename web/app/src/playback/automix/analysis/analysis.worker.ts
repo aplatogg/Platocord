@@ -11,7 +11,7 @@ import Essentia from 'essentia.js/dist/essentia.js-core.es.js';
 import { fitGrid, normalizeTempo, findDownbeat } from './beatgrid';
 import { energyCurve, detectIntroOutro } from './energy';
 import { toCamelot } from './camelot';
-import { trackBeats, vocalCurve, VOCAL_FPS, type ModelGrid } from './models';
+import { setModelProgressHandler, trackBeats, vocalCurve, VOCAL_FPS, type ModelDownloadProgress, type ModelGrid } from './models';
 import type { BeatSide, LocalGrid, VocalWindow } from './types';
 
 export interface AnalyzeRequest {
@@ -48,6 +48,14 @@ export interface AnalyzeResponse {
     vocals: VocalWindow[];
   };
 }
+
+export type WorkerMessage =
+  | AnalyzeResponse
+  | { type: 'model-progress'; progress: ModelDownloadProgress | null };
+
+setModelProgressHandler((progress) => {
+  postMessage({ type: 'model-progress', progress } satisfies WorkerMessage);
+});
 
 const ready = new Promise<void>((resolve) => {
   if (EssentiaWASM.calledRun) resolve();

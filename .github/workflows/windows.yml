@@ -53,7 +53,7 @@ jobs:
   release:
     name: Windows · attach installer to the release
     needs: windows
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     permissions:
       contents: write

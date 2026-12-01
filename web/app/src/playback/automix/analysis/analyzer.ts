@@ -4,9 +4,10 @@
 // file, the queue is keyed by video id and takes priorities, and results are
 // kept in memory as well as IndexedDB so the mix loop can read them synchronously.
 import { trackLog } from '@/playback/trackLog';
+import { useAutomixDownload } from '@/state/automixDownload';
 import { getAnalysis, putAnalysis } from '../db';
 import { fetchTrackAudio, type TrackAudio } from '../fetchAudio';
-import type { AnalyzeResponse } from './analysis.worker';
+import type { AnalyzeResponse, WorkerMessage } from './analysis.worker';
 import { BEAT_SR, VOCAL_WINDOW_SEC } from './models';
 import type { TrackAnalysis, TrackTags } from './types';
 import { ANALYSIS_VERSION } from './types';
@@ -118,7 +119,11 @@ class Analyzer {
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
     const worker = new Worker(new URL('./analysis.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (ev: MessageEvent<AnalyzeResponse>) => {
+    worker.onmessage = (ev: MessageEvent<WorkerMessage>) => {
+      if (ev.data.type === 'model-progress') {
+        useAutomixDownload.getState().setProgress(ev.data.progress);
+        return;
+      }
       this.pendingResolve?.(ev.data);
       this.pendingResolve = null;
     };

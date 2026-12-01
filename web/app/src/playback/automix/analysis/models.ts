@@ -167,23 +167,104 @@ export function beatSpectrogram(samples: Float32Array): { values: Float32Array; 
  * this one matches the float model on 99-100% of beats and every downbeat.
  */
 const MODEL_CACHE_NAME = 'platocord-automix-models-v1';
-const REMOTE_MODELS_BASE = 'https://raw.githubusercontent.com/aplatogg/Platocord/main/web/app/public/models';
+const REMOTE_MODELS_BASE = 'https://github.com/aplatogg/Platocord/releases/download/models-v1';
 const BEAT_MODEL_FILE = 'beat_this_final0_q8.onnx';
 const VOCAL_MODEL_FILE = 'vocals_umxhq_int8.onnx';
+const MODEL_SHA256: Record<string, string> = {
+  [BEAT_MODEL_FILE]: '7801f9c1adfd5ff193f37ececa3320bf1fda1ddee2bf7de341cea4c25ffd0acd',
+  [VOCAL_MODEL_FILE]: 'a2be987b55a29bc149d3a6ae99b08175d81f85ee292a8ea21f96c3a473bc94cb',
+};
 const MIN_MODEL_BYTES = 1024;
+const PROGRESS_STEP_MS = 100;
 const CHUNK_FRAMES = 1500;
 const BORDER_FRAMES = 6;
 const PEAK_WINDOW = 7;
 const MIN_BEATS = 8;
 
+export interface ModelDownloadProgress {
+  model: string;
+  loaded: number;
+  total: number | null;
+  percent: number | null;
+}
+
+type ProgressHandler = (progress: ModelDownloadProgress | null) => void;
+let progressHandler: ProgressHandler | null = null;
+
+export function setModelProgressHandler(handler: ProgressHandler | null): void {
+  progressHandler = handler;
+}
+
+function emitProgress(progress: ModelDownloadProgress | null): void {
+  progressHandler?.(progress);
+}
+
 let beatSession: Promise<ort.InferenceSession | null> | null = null;
 
-async function readValidModelResponse(resp: Response): Promise<Uint8Array | null> {
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const buffer =
+    bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+      ? (bytes.buffer as ArrayBuffer)
+      : bytes.slice().buffer;
+  const digest = await crypto.subtle.digest('SHA-256', buffer);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function verifySha256(filename: string, bytes: Uint8Array): Promise<boolean> {
+  if (bytes.byteLength <= MIN_MODEL_BYTES) return false;
+  const expected = MODEL_SHA256[filename];
+  if (!expected) return true;
+  if (typeof crypto === 'undefined' || !crypto.subtle) return true;
+  const actual = await sha256Hex(bytes);
+  if (actual !== expected) {
+    console.warn(`automix: SHA-256 mismatch for ${filename} (got ${actual}, expected ${expected})`);
+    return false;
+  }
+  return true;
+}
+
+async function readStreamWithProgress(filename: string, resp: Response): Promise<Uint8Array | null> {
   if (!resp.ok) return null;
   const contentType = resp.headers.get('content-type') ?? '';
   if (contentType.includes('text/html')) return null;
-  const bytes = new Uint8Array(await resp.arrayBuffer());
-  return bytes.byteLength > MIN_MODEL_BYTES ? bytes : null;
+
+  const rawLen = resp.headers.get('content-length');
+  const total = rawLen && Number.isFinite(Number(rawLen)) && Number(rawLen) > 0 ? Number(rawLen) : null;
+
+  if (!resp.body) {
+    const bytes = new Uint8Array(await resp.arrayBuffer());
+    return bytes.byteLength > MIN_MODEL_BYTES ? bytes : null;
+  }
+
+  const reader = resp.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  let lastEmit = 0;
+  emitProgress({ model: filename, loaded: 0, total, percent: total ? 0 : null });
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value && value.byteLength > 0) {
+      chunks.push(value);
+      loaded += value.byteLength;
+      const now = performance.now();
+      if (now - lastEmit >= PROGRESS_STEP_MS) {
+        lastEmit = now;
+        const percent = total ? Math.min(100, Math.round((loaded / total) * 100)) : null;
+        emitProgress({ model: filename, loaded, total, percent });
+      }
+    }
+  }
+  emitProgress({ model: filename, loaded, total: total ?? loaded, percent: 100 });
+
+  const out = new Uint8Array(loaded);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out.byteLength > MIN_MODEL_BYTES ? out : null;
 }
 
 async function loadModelBytes(filename: string): Promise<Uint8Array | null> {
@@ -192,26 +273,38 @@ async function loadModelBytes(filename: string): Promise<Uint8Array | null> {
 
   if (cache) {
     const cached = await cache.match(localUrl).catch(() => undefined);
-    if (cached) {
-      const bytes = await readValidModelResponse(cached);
-      if (bytes) return bytes;
+    if (cached && cached.ok) {
+      const contentType = cached.headers.get('content-type') ?? '';
+      if (!contentType.includes('text/html')) {
+        const bytes = new Uint8Array(await cached.arrayBuffer());
+        if (await verifySha256(filename, bytes)) return bytes;
+      }
+      await cache.delete(localUrl).catch(() => false);
     }
   }
 
-  for (const url of [localUrl, `${REMOTE_MODELS_BASE}/${filename}`]) {
-    try {
-      const resp = await fetch(url);
-      const clone = resp.clone();
-      const bytes = await readValidModelResponse(resp);
-      if (bytes) {
+  try {
+    for (const url of [localUrl, `${REMOTE_MODELS_BASE}/${filename}`]) {
+      try {
+        const resp = await fetch(url);
+        const bytes = await readStreamWithProgress(filename, resp);
+        if (!bytes) continue;
+        if (!(await verifySha256(filename, bytes))) {
+          continue;
+        }
         if (cache) {
-          void cache.put(localUrl, clone).catch(() => {});
+          const cachedResp = new Response(bytes.slice().buffer, {
+            headers: { 'Content-Type': 'application/octet-stream' },
+          });
+          void cache.put(localUrl, cachedResp).catch(() => {});
         }
         return bytes;
+      } catch {
+        // Try next source or fall back to essentia.js.
       }
-    } catch {
-      // Try next source or fall back to essentia.js.
     }
+  } finally {
+    emitProgress(null);
   }
 
   return null;

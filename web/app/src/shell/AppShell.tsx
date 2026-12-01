@@ -11,6 +11,7 @@ import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
 import { useExtension } from '@/extension/useExtension';
 import { isMobileBrowser } from '@/lib/platform';
+import { useAutomixDownload } from '@/state/automixDownload';
 import { useUi } from '@/state/ui';
 import { Onboarding } from '@/onboarding/Onboarding';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
@@ -115,6 +116,7 @@ export function AppShell() {
     if (useLocalSettings.getState().folder && localMusicSupported()) void import('@/data/local/library').then((m) => m.startLocalLibrary());
   }, []);
   const extension = useExtension();
+  const modelProgress = useAutomixDownload((s) => s.progress);
   const bannerDismissed = useUi((s) => s.installBannerDismissed);
   const dismissBanner = useUi((s) => s.dismissInstallBanner);
   const fullScreen = useUi((s) => s.fullScreen);
@@ -179,7 +181,16 @@ export function AppShell() {
             <Outlet />
           </div>
         </main>
+        <div className="relative z-(--z-web-chrome) shrink-0">
+        {modelProgress && (
+          <div className="pointer-events-none mx-auto mb-2 w-fit rounded-pill bg-(--glassMaterialBackground) px-4 py-1.5 type-callout text-primary shadow-md">
+            {modelProgress.percent !== null
+              ? `Downloading AutoMix model… ${modelProgress.percent}%`
+              : 'Downloading AutoMix model…'}
+          </div>
+        )}
         <PlayerBar />
+      </div>
         <SidePanel />
       </div>
       {banner}

@@ -1,6 +1,7 @@
 import { ChartColumn, Infinity as Loop, Music, Sparkles, Waves } from 'lucide-react';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { usePlayerOptions } from '@/playback/playerOptions';
+import { useAutomixDownload } from '@/state/automixDownload';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 import { QueueSettings } from './QueueSettings';
 import { ChoiceRow, Group, Toggle } from './SettingsRows';
@@ -14,9 +15,17 @@ export function PlaybackSettings() {
   const crossfadeSec = usePlayer((s) => s.crossfadeSec);
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
+  const modelProgress = useAutomixDownload((s) => s.progress);
   const { setAutoplay, setCrossfade, setAutomix, setAutomixBars } = usePlayer.getState();
+  const footerText = modelProgress
+    ? modelProgress.percent !== null
+      ? `Downloading AutoMix model… ${modelProgress.percent}%`
+      : 'Downloading AutoMix model…'
+    : automix
+      ? AUTOMIX_NOTE
+      : undefined;
   return (
-    <Group header="Playback" footer={automix ? AUTOMIX_NOTE : undefined}>
+    <Group header="Playback" footer={footerText}>
       <Toggle
         icon={Loop}
         label="AutoPlay"
