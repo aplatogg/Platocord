@@ -181,16 +181,16 @@ export function AppShell() {
             <Outlet />
           </div>
         </main>
-        <div className="relative z-(--z-web-chrome) shrink-0">
         {modelProgress && (
-          <div className="pointer-events-none mx-auto mb-2 w-fit rounded-pill bg-(--glassMaterialBackground) px-4 py-1.5 type-callout text-primary shadow-md">
-            {modelProgress.percent !== null
-              ? `Downloading AutoMix model… ${modelProgress.percent}%`
-              : 'Downloading AutoMix model…'}
+          <div className="pointer-events-none absolute right-0 bottom-[calc(var(--player-pill-height)+var(--player-bottom-offset)+12px)] left-(--web-navigation-width) z-(--z-web-chrome) flex justify-center max-sm:left-0">
+            <div className="rounded-pill bg-(--glassMaterialBackground) px-4 py-1.5 type-callout text-primary shadow-md">
+              {modelProgress.percent !== null
+                ? `Downloading AutoMix model… ${modelProgress.percent}%`
+                : 'Downloading AutoMix model…'}
+            </div>
           </div>
         )}
         <PlayerBar />
-      </div>
         <SidePanel />
       </div>
       {banner}
