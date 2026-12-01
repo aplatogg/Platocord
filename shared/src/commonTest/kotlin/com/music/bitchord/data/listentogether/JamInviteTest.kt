@@ -12,42 +12,42 @@ class JamInviteTest {
 
     @Test
     fun `it reads the code out of an invite url`() {
-        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/invite/ABC123"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/ABC123"))
     }
 
     @Test
     fun `a code is normalised to upper case`() {
-        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/invite/abc123"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/abc123"))
     }
 
     @Test
     fun `the scheme and host may be in any case`() {
-        // QR codes often carry URLs upper-cased; this used to fall through and
-        // the desktop field kept the first six letters, "HTTPSB".
-        assertEquals("ABC123", JamInvite.parse("HTTPS://BITCHORD.KUSHAGRASINGH.IN/INVITE/ABC123"))
-        assertEquals("ABC123", JamInvite.parse("Https://BitChord.kushagrasingh.in/invite/abc123"))
+        assertEquals("ABC123", JamInvite.parse("PLATOCORD://PARTY/ABC123"))
+        assertEquals("ABC123", JamInvite.parse("Platocord://Party/abc123"))
     }
 
     @Test
     fun `query and fragment are ignored`() {
-        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/invite/ABC123?utm=x"))
-        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/invite/ABC123#top"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/ABC123?utm=x"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/ABC123#top"))
     }
 
     @Test
-    fun `another host is not an invite even with the same path`() {
+    fun `another host or legacy domain is not an invite`() {
         assertNull(JamInvite.parse("https://example.com/invite/ABC123"))
+        assertNull(JamInvite.parse("https://bitchord.kushagrasingh.in/invite/ABC123"))
+        assertNull(JamInvite.parse("bitchord://party/ABC123"))
     }
 
     @Test
     fun `plain http is refused`() {
-        assertNull(JamInvite.parse("http://bitchord.kushagrasingh.in/invite/ABC123"))
+        assertNull(JamInvite.parse("http://platocord.app/invite/ABC123"))
     }
 
     @Test
     fun `a wrong-length code is refused`() {
-        assertNull(JamInvite.parse("${JamInvite.ORIGIN}/invite/ABC12"))
-        assertNull(JamInvite.parse("${JamInvite.ORIGIN}/invite/ABC1234"))
+        assertNull(JamInvite.parse("${JamInvite.ORIGIN}/ABC12"))
+        assertNull(JamInvite.parse("${JamInvite.ORIGIN}/ABC1234"))
     }
 
     @Test

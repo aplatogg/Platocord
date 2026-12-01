@@ -9,7 +9,7 @@ package com.music.bitchord.data.listentogether
  */
 object JamInvite {
 
-    const val ORIGIN = "https://bitchord.kushagrasingh.in"
+    const val ORIGIN = "platocord://party"
 
     /** How many characters a party code carries. */
     const val CODE_LENGTH = 6
@@ -17,7 +17,7 @@ object JamInvite {
     /** The normalized party code, for the public invite URL shape only. */
     fun parse(value: String?): String? {
         val text = value?.trim() ?: return null
-        val prefix = "$ORIGIN/invite/"
+        val prefix = "$ORIGIN/"
         if (!text.startsWith(prefix, ignoreCase = true)) return null
         // Not removePrefix: it is case-sensitive, and the check above is not.
         val code = text.substring(prefix.length).substringBefore('?').substringBefore('#')
@@ -25,5 +25,5 @@ object JamInvite {
         return code.uppercase()
     }
 
-    fun url(code: String): String = "$ORIGIN/invite/${code.uppercase()}"
+    fun url(code: String): String = "$ORIGIN/${code.uppercase()}"
 }

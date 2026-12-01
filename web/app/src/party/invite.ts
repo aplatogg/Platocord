@@ -1,10 +1,9 @@
 /**
- * Party invites (JamInviteLink.kt): `https://bitchord.kushagrasingh.in/invite/<CODE>`,
- * optionally `?server=<custom server>`, and `bitchord://party/<CODE>`. On the
- * web the first is a route of this app (`/invite/:code`).
+ * Party invites (JamInviteLink.kt): `platocord://party/<CODE>`,
+ * optionally `?server=<custom server>`, or `/invite/<CODE>` on HTTP(S) web routes.
  */
 
-export const INVITE_ORIGIN = 'https://bitchord.kushagrasingh.in';
+export const INVITE_ORIGIN = 'platocord://party';
 export const CODE_LENGTH = 6;
 
 /** Letters and digits only, upper case; null unless it's six of them. */
@@ -32,7 +31,7 @@ export function parseInvite(value: string): { code: string; serverUrl: string | 
     return null;
   }
   const server = sanitizeServerUrl(url.searchParams.get('server'));
-  if (url.protocol === 'bitchord:' && url.host.toLowerCase() === 'party') {
+  if (url.protocol === 'platocord:' && url.host.toLowerCase() === 'party') {
     const code = cleanCode(url.pathname.replace(/^\/+|\/+$/g, '') || url.searchParams.get('code') || '');
     return code ? { code, serverUrl: server } : null;
   }
@@ -41,9 +40,12 @@ export function parseInvite(value: string): { code: string; serverUrl: string | 
   return null;
 }
 
-/** The link to share (JamInviteLink.url): a custom server's own invite page, else the public site's. */
+/** The link to share (JamInviteLink.url): `platocord://party/<CODE>` with optional `?server=`. */
 export function inviteUrl(code: string, customServer: string | null): string {
+  const normalizedCode = code.toUpperCase();
   const base = customServer?.trim().replace(/\/+$/, '');
-  const origin = base && base.toLowerCase() !== INVITE_ORIGIN ? base : INVITE_ORIGIN;
-  return `${origin}/invite/${code.toUpperCase()}`;
+  if (base && base.toLowerCase() !== INVITE_ORIGIN) {
+    return `${INVITE_ORIGIN}/${normalizedCode}?server=${encodeURIComponent(base)}`;
+  }
+  return `${INVITE_ORIGIN}/${normalizedCode}`;
 }
