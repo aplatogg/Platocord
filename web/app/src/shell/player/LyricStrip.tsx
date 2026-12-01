@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { isGap } from '@/lyrics/model';
 import { adjustedLyricsPosition, useLyricsOffset } from '@/lyrics/offset';
 import { useLyrics } from '@/lyrics/useLyrics';
-import { getPlayhead, usePlayer } from '@/state/player';
+import { getAudio, getPlayhead, usePlayer } from '@/state/player';
 import { currentLineIndex, INTRO_LINES } from './lyricLines';
 
 const POLL_MS = 100;
@@ -20,6 +20,7 @@ export function LyricStrip({ onOpen }: { onOpen: () => void }) {
   const lyrics = useLyrics();
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
   const playing = usePlayer((s) => s.status === 'playing');
+  const deck = usePlayer((s) => s.deck);
   const lines = lyrics.data?.lines ?? null;
   const synced = !!lyrics.data?.synced;
   const offsetMs = useLyricsOffset((s) => s.offsetMs);
@@ -44,13 +45,16 @@ export function LyricStrip({ onOpen }: { onOpen: () => void }) {
         }
       }
     };
+    const audio = getAudio();
     sync();
     document.addEventListener('visibilitychange', sync);
+    audio?.addEventListener('seeked', tick);
     return () => {
       if (timer !== null) clearInterval(timer);
       document.removeEventListener('visibilitychange', sync);
+      audio?.removeEventListener('seeked', tick);
     };
-  }, [lines, synced, offsetMs, playing]);
+  }, [lines, synced, offsetMs, playing, deck]);
 
   let text: string | null = null;
   if (lines?.length && synced) {

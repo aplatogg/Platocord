@@ -693,4 +693,60 @@ mod tests {
         assert!(is_ipc_error(&json!({ "evt": "ERROR", "data": { "code": 4000 } })));
         assert!(!is_ipc_error(&json!({ "evt": "READY" })));
     }
+
+    #[test]
+    fn pipe_read_round_trips_and_times_out_when_peer_stalls() {
+        use std::fs::OpenOptions;
+        use std::io::{self, Write};
+        use std::os::windows::io::{AsRawHandle, FromRawHandle};
+        use std::sync::mpsc;
+
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
+        use windows_sys::Win32::System::Pipes::{
+            ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+        };
+
+        let pipe_name = format!(r"\\.\pipe\platocord-test-{}", std::process::id());
+        let wide: Vec<u16> = pipe_name.encode_utf16().chain([0]).collect();
+        let raw_server = unsafe {
+            CreateNamedPipeW(
+                wide.as_ptr(),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                1,
+                4096,
+                4096,
+                0,
+                std::ptr::null(),
+            )
+        };
+        assert_ne!(raw_server, INVALID_HANDLE_VALUE);
+        let mut server = unsafe { std::fs::File::from_raw_handle(raw_server) };
+
+        let (hold_tx, hold_rx) = mpsc::channel::<()>();
+        let server_thread = std::thread::spawn(move || {
+            unsafe { ConnectNamedPipe(server.as_raw_handle(), std::ptr::null_mut()) };
+            let frame = encode_frame(OP_FRAME, &json!({ "evt": "READY" })).unwrap();
+            server.write_all(&frame).unwrap();
+            server.flush().unwrap();
+            // Keep pipe open without writing a second frame so the client read must time out.
+            let _ = hold_rx.recv();
+        });
+
+        let mut client = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&pipe_name)
+            .unwrap();
+        let (op, payload) = super::read_pipe_frame(&mut client, Duration::from_secs(1)).unwrap();
+        assert_eq!(op, OP_FRAME);
+        assert_eq!(payload["evt"], "READY");
+
+        let err = super::read_pipe_frame(&mut client, Duration::from_millis(80)).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+
+        let _ = hold_tx.send(());
+        let _ = server_thread.join();
+    }
 }

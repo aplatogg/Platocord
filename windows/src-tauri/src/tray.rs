@@ -30,6 +30,7 @@ pub struct TrayState {
     always_on_top: CheckMenuItem<Wry>,
     autostart: CheckMenuItem<Wry>,
     toggle_window: MenuItem<Wry>,
+    pending_maximize: std::sync::atomic::AtomicBool,
 }
 
 pub fn init(app: &AppHandle<Wry>) -> tauri::Result<()> {
@@ -96,6 +97,7 @@ pub fn init(app: &AppHandle<Wry>) -> tauri::Result<()> {
         always_on_top,
         autostart,
         toggle_window,
+        pending_maximize: std::sync::atomic::AtomicBool::new(false),
     });
     Ok(())
 }
@@ -135,10 +137,23 @@ pub fn update_media(app: &AppHandle<Wry>, state: &MediaState) {
     }
 }
 
+pub fn set_pending_maximize<R: Runtime>(app: &AppHandle<R>, pending: bool) {
+    if let Some(tray) = app.try_state::<TrayState>() {
+        tray.pending_maximize
+            .store(pending, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 pub fn show_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
+        if app
+            .try_state::<TrayState>()
+            .is_some_and(|t| t.pending_maximize.swap(false, std::sync::atomic::Ordering::Relaxed))
+        {
+            let _ = window.maximize();
+        }
         let _ = window.set_focus();
         memory::set_background(&window, false);
     }

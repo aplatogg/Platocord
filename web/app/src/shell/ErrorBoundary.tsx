@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ErrorInfo, type ReactNode, useEffect } from 'react';
 import { isRouteErrorResponse, useRouteError } from 'react-router';
 
 function errorMessage(error: unknown): string {
@@ -70,5 +70,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
 export function RouteErrorFallback() {
   const error = useRouteError();
+  useEffect(() => {
+    console.error('Platocord route error:', error);
+  }, [error]);
   return <ErrorFallbackView error={error} />;
 }

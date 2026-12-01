@@ -156,14 +156,14 @@ unsafe extern "system" fn subclass_proc(
     let ctx = unsafe { &mut *(dw_ref_data as *mut SubclassCtx) };
 
     if msg == ctx.taskbar_created_msg && ctx.taskbar_created_msg != 0 {
-        let buttons = build_buttons(ctx);
-        if !ctx.buttons_added {
-            if unsafe { ctx.taskbar.ThumbBarAddButtons(hwnd, &buttons) }.is_ok() {
-                ctx.buttons_added = true;
-            }
-        } else {
-            let _ = unsafe { ctx.taskbar.ThumbBarUpdateButtons(hwnd, &buttons) };
+        if let Ok(fresh) = unsafe {
+            CoCreateInstance::<_, ITaskbarList3>(&TaskbarList, None, CLSCTX_INPROC_SERVER)
+        } && unsafe { fresh.HrInit() }.is_ok()
+        {
+            ctx.taskbar = fresh;
         }
+        let buttons = build_buttons(ctx);
+        ctx.buttons_added = unsafe { ctx.taskbar.ThumbBarAddButtons(hwnd, &buttons) }.is_ok();
     } else if msg == WM_COMMAND && ((wparam.0 >> 16) & 0xFFFF) == THBN_CLICKED as usize {
         let id = (wparam.0 & 0xFFFF) as u32;
         match id {
@@ -227,7 +227,7 @@ unsafe fn destroy_icons(ctx: &SubclassCtx) {
 }
 
 fn create_glyph_icon(glyph: Glyph) -> Option<HICON> {
-    const SIZE: i32 = 16;
+    const SIZE: i32 = 32;
     let header = BITMAPV5HEADER {
         bV5Size: size_of::<BITMAPV5HEADER>() as u32,
         bV5Width: SIZE,
@@ -291,40 +291,42 @@ fn draw_glyph(pixels: &mut [u32], size: usize, glyph: Glyph) {
 
     match glyph {
         Glyph::Prev => {
-            for y in 3..=12 {
-                set(3, y);
-                set(4, y);
-                let dist = y.abs_diff(7.5_f32.round() as usize).min(5);
-                for x in (6 + dist)..=12 {
+            for y in 6..=25 {
+                for x in 6..=9 {
+                    set(x, y);
+                }
+                let dist = y.abs_diff(15).min(10);
+                for x in (12 + dist)..=25 {
                     set(x, y);
                 }
             }
         }
         Glyph::Next => {
-            for y in 3..=12 {
-                set(11, y);
-                set(12, y);
-                let dist = y.abs_diff(7.5_f32.round() as usize).min(5);
-                for x in 3..=(9 - dist) {
+            for y in 6..=25 {
+                for x in 22..=25 {
+                    set(x, y);
+                }
+                let dist = y.abs_diff(15).min(10);
+                for x in 6..=(19 - dist) {
                     set(x, y);
                 }
             }
         }
         Glyph::Play => {
-            for y in 2..=13 {
-                let half = if y <= 7 { y - 2 } else { 13 - y };
-                let end = (4 + half * 2).min(13);
-                for x in 4..=end {
+            for y in 5..=26 {
+                let half = if y <= 15 { y - 5 } else { 26 - y };
+                let end = (8 + half * 2).min(26);
+                for x in 8..=end {
                     set(x, y);
                 }
             }
         }
         Glyph::Pause => {
-            for y in 3..=12 {
-                for x in 4..=6 {
+            for y in 6..=25 {
+                for x in 8..=13 {
                     set(x, y);
                 }
-                for x in 9..=11 {
+                for x in 18..=23 {
                     set(x, y);
                 }
             }

@@ -15,7 +15,9 @@ tauri-plugin-single-instance = "2"
 # These are all already in the graph through Tauri; listing them only turns on what the shell calls.
 # windows-sys: DWM title bar, memory trim, autostart registry, app identity, and update dialog.
 windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
     "Win32_Graphics_Dwm",
+    "Win32_Storage_FileSystem",
     "Win32_System_Memory",
     "Win32_System_Pipes",
     "Win32_System_Registry",

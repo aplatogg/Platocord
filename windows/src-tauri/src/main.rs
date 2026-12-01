@@ -75,7 +75,7 @@ fn capture_window_bounds<R: Runtime>(window: &Window<R>) {
     });
 }
 
-fn restore_window_bounds<R: Runtime>(window: &Window<R>, bounds: prefs::WindowBounds, start_minimized: bool) {
+fn restore_window_bounds<R: Runtime>(window: &Window<R>, bounds: prefs::WindowBounds) {
     let Ok(monitors) = window.available_monitors() else {
         return;
     };
@@ -90,11 +90,9 @@ fn restore_window_bounds<R: Runtime>(window: &Window<R>, bounds: prefs::WindowBo
     if !prefs::bounds_fit_monitors(bounds, &rects) {
         return;
     }
-    let _ = window.set_size(PhysicalSize::new(bounds.width, bounds.height));
+    // Position first so Windows doesn't rescale the size against the wrong monitor's DPI.
     let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
-    if bounds.maximized && !start_minimized {
-        let _ = window.maximize();
-    }
+    let _ = window.set_size(PhysicalSize::new(bounds.width, bounds.height));
 }
 
 fn main() {
@@ -166,7 +164,7 @@ fn main() {
             let handle = app.handle().clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Platocord")
-                .visible(!start_minimized)
+                .visible(false)
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(400.0, 600.0)
                 .additional_browser_args(BROWSER_ARGS)
@@ -185,9 +183,10 @@ fn main() {
                 logs::start(&webview);
                 files::allow_player_file_access(&webview);
             }
+            let saved_maximized = initial_prefs.window_bounds.is_some_and(|b| b.maximized);
             if let Some(window) = app.get_window("main") {
                 if let Some(bounds) = initial_prefs.window_bounds {
-                    restore_window_bounds(&window, bounds, start_minimized);
+                    restore_window_bounds(&window, bounds);
                 }
                 title_bar::apply(&window);
                 if initial_prefs.always_on_top {
@@ -199,10 +198,15 @@ fn main() {
             let tray_ok = tray::init(app.handle()).is_ok();
             if start_minimized {
                 if tray_ok {
+                    tray::set_pending_maximize(app.handle(), saved_maximized);
                     tray::hide_window(app.handle());
                 } else {
+                    tray::set_pending_maximize(app.handle(), saved_maximized);
                     tray::show_window(app.handle());
                 }
+            } else {
+                tray::set_pending_maximize(app.handle(), saved_maximized);
+                tray::show_window(app.handle());
             }
             update::spawn(app.handle());
             Ok(())

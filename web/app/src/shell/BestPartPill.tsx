@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useLyrics } from '@/lyrics/useLyrics';
 import { bestPartLines, heatmapFor, pickBestPart } from '@/playback/bestPart';
 import { usePlayerOptions } from '@/playback/playerOptions';
-import { getPlayhead, usePlayer } from '@/state/player';
+import { getAudio, getPlayhead, usePlayer } from '@/state/player';
 
 /** A playhead this close before the best part already counts as there (PlayerControls.kt AHEAD_SLACK_MS). */
 const AHEAD_SLACK_MS = 400;
@@ -33,6 +33,7 @@ export function BestPartPill() {
 function Pill({ videoId }: { videoId: string }) {
   const durationMs = usePlayer((s) => Math.round((s.nowPlaying?.durationSec ?? 0) * 1000));
   const playing = usePlayer((s) => s.status === 'playing');
+  const deck = usePlayer((s) => s.deck);
   // Not while AutoMix is mixing into the next track: what is ahead then is the next song.
   const mixing = usePlayer((s) => s.automixState?.state === 'scheduled');
   const heat = useQuery({ queryKey: ['best-part-heat', videoId], queryFn: () => heatmapFor(videoId), staleTime: Infinity, retry: false });
@@ -67,13 +68,16 @@ function Pill({ videoId }: { videoId: string }) {
         }
       }
     };
+    const audio = getAudio();
     sync();
     document.addEventListener('visibilitychange', sync);
+    audio?.addEventListener('seeked', check);
     return () => {
       if (timer !== null) clearInterval(timer);
       document.removeEventListener('visibilitychange', sync);
+      audio?.removeEventListener('seeked', check);
     };
-  }, [at, playing]);
+  }, [at, playing, deck]);
 
   if (at === null) return null;
   const shown = ahead && !heard && !mixing;
