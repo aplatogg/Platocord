@@ -24,6 +24,7 @@ import {
 import { trackLog } from '@/playback/trackLog';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+import { useEqualizer } from '@/state/equalizer';
 
 export interface NowPlaying {
   videoId: string;
@@ -309,12 +310,30 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
       (snap) => usePlayer.setState({ automixState: snap }),
     );
     graph = built;
+    const eq = useEqualizer.getState();
+    built.applyEq(eq.enabled, eq.gains);
     applyVolumes();
     if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
     return built;
   });
   return graphPromise;
 }
+
+useEqualizer.subscribe((eq) => {
+  if (graph) {
+    void graph.ctx.resume();
+    graph.applyEq(eq.enabled, eq.gains);
+    return;
+  }
+  if (eq.enabled && decks) {
+    void ensureAutomix().then((g) => {
+      if (!g) return;
+      void g.ctx.resume();
+      const current = useEqualizer.getState();
+      g.applyEq(current.enabled, current.gains);
+    });
+  }
+});
 
 function queued(entry: QueueEntry) {
   return { videoId: entry.track.videoId, title: entry.track.title, artist: artistNames(entry.track) };
@@ -833,6 +852,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     if (!autoplay) usePlayer.setState({ status: 'paused' });
     afterTrackStarted();
     syncAutomix();
+    if (!usePlayer.getState().automix && useEqualizer.getState().enabled) void ensureAutomix();
   } catch (error) {
     if (token !== loadToken || (error instanceof Error && error.name === 'SupersededError')) return;
     const message = error instanceof Error ? error.message : String(error);

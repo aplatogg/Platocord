@@ -115,10 +115,15 @@ pub fn init<R: Runtime>(app: &AppHandle<R>, window: &Window<R>) {
 #[tauri::command]
 pub fn media_session(
     app: AppHandle<Wry>,
+    window: tauri::WebviewWindow<Wry>,
     state: MediaState,
     controls: State<'_, Controls>,
     presence: State<'_, discord_rpc::Presence>,
 ) {
+    let Ok(url) = window.url() else { return };
+    if !crate::prefs::is_trusted_caller(window.label(), &url) {
+        return;
+    }
     let playing = state.playback == "playing";
     controls.playing.store(playing, Ordering::Relaxed);
     // Best effort: the player keeps playing whatever Windows or Discord makes of it.

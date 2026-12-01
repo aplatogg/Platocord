@@ -177,17 +177,36 @@ impl PrefsState {
     }
 }
 
+pub(crate) fn is_trusted_caller(label: &str, url: &tauri::Url) -> bool {
+    label == "main" && matches!(url.host_str(), Some("tauri.localhost" | "localhost"))
+}
+
 #[tauri::command]
-pub fn desktop_prefs_get(prefs: tauri::State<'_, PrefsState>) -> DesktopPrefsDto {
+pub fn desktop_prefs_get(
+    window: tauri::WebviewWindow<tauri::Wry>,
+    prefs: tauri::State<'_, PrefsState>,
+) -> DesktopPrefsDto {
+    if let Ok(url) = window.url()
+        && !is_trusted_caller(window.label(), &url)
+    {
+        return prefs.snapshot_dto();
+    }
     prefs.snapshot_dto()
 }
 
 #[tauri::command]
 pub fn desktop_prefs_set(
     app: AppHandle<tauri::Wry>,
+    window: tauri::WebviewWindow<tauri::Wry>,
     patch: DesktopPrefsPatch,
     prefs: tauri::State<'_, PrefsState>,
 ) -> DesktopPrefsDto {
+    let Ok(url) = window.url() else {
+        return prefs.snapshot_dto();
+    };
+    if !is_trusted_caller(window.label(), &url) {
+        return prefs.snapshot_dto();
+    }
     prefs.apply_patch(&patch);
     if let Some(discord_rpc) = patch.discord_rpc {
         crate::discord_rpc::set_enabled(&app, discord_rpc);
@@ -489,5 +508,16 @@ mod tests {
         assert!(!updated.always_on_top);
         assert!(updated.lite_mode);
         assert_eq!(updated.window_bounds, Some(bounds));
+    }
+
+    #[test]
+    fn trusted_caller_requires_main_window_and_local_origin() {
+        let local = tauri::Url::parse("http://tauri.localhost/settings").unwrap();
+        let dev = tauri::Url::parse("http://localhost:5173/").unwrap();
+        let external = tauri::Url::parse("https://accounts.google.com/ServiceLogin").unwrap();
+        assert!(super::is_trusted_caller("main", &local));
+        assert!(super::is_trusted_caller("main", &dev));
+        assert!(!super::is_trusted_caller("sign-in-frame", &local));
+        assert!(!super::is_trusted_caller("main", &external));
     }
 }

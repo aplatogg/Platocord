@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-capability",
+  "description": "Restricts desktop shell commands to the local main player window.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

@@ -198,7 +198,7 @@ pub fn sync_checks(app: &AppHandle<Wry>, dto: &prefs::DesktopPrefsDto) {
     }
 }
 
-fn notify_prefs_changed(app: &AppHandle<Wry>) {
+pub(crate) fn notify_prefs_changed<R: Runtime>(app: &AppHandle<R>) {
     if let Some(main) = app.get_webview_window("main") {
         let _ = main.eval("window.dispatchEvent(new CustomEvent('platocord:desktop-prefs-changed'))");
     }

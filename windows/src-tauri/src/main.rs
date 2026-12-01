@@ -10,6 +10,7 @@
 
 mod discord_rpc;
 mod files;
+mod jump_list;
 mod logs;
 mod media_session;
 mod memory;
@@ -41,6 +42,7 @@ pub(crate) fn cli_media_action(args: &[String]) -> Option<&'static str> {
         "--pause" => Some("pause"),
         "--next" => Some("nexttrack"),
         "--prev" | "--previous" => Some("previoustrack"),
+        "--toggle-lite" => Some("toggle-lite"),
         _ => None,
     })
 }
@@ -101,7 +103,16 @@ fn main() {
         // playback silently or focuses the running player (even if hidden in tray).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(action) = cli_media_action(&args) {
-                if action == "toggle" {
+                if action == "toggle-lite" {
+                    if let Some(prefs) = app.try_state::<prefs::PrefsState>() {
+                        let next = !prefs.get().lite_mode;
+                        prefs.apply_patch(&prefs::DesktopPrefsPatch {
+                            lite_mode: Some(next),
+                            ..Default::default()
+                        });
+                        tray::notify_prefs_changed(app);
+                    }
+                } else if action == "toggle" {
                     let playing = app
                         .try_state::<media_session::Controls>()
                         .is_some_and(|c| c.is_playing());
@@ -152,8 +163,10 @@ fn main() {
         .setup(|app| {
             // The identity the installer gives the Start menu and desktop shortcuts, so Windows
             // names the media controls and update notifications "Platocord", with its icon.
-            let app_id: Vec<u16> = app.config().identifier.encode_utf16().chain([0]).collect();
+            let app_id_str = app.config().identifier.clone();
+            let app_id: Vec<u16> = app_id_str.encode_utf16().chain([0]).collect();
             unsafe { windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(app_id.as_ptr()) };
+            jump_list::init(&app_id_str);
 
             let desktop_prefs = prefs::PrefsState::load(app.handle());
             let initial_prefs = desktop_prefs.get();
@@ -237,6 +250,7 @@ mod tests {
         assert_eq!(cli_media_action(&["platocord.exe".into(), "--next".into()]), Some("nexttrack"));
         assert_eq!(cli_media_action(&["platocord.exe".into(), "--prev".into()]), Some("previoustrack"));
         assert_eq!(cli_media_action(&["platocord.exe".into(), "--previous".into()]), Some("previoustrack"));
+        assert_eq!(cli_media_action(&["platocord.exe".into(), "--toggle-lite".into()]), Some("toggle-lite"));
         assert_eq!(cli_media_action(&["platocord.exe".into(), "--minimized".into()]), None);
     }
 }
