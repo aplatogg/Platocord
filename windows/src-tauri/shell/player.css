@@ -12,7 +12,9 @@
  * the extension is missing, which here would mean something is genuinely wrong.
  */
 nav a[href="/extension"],
-section > a[href="/extension"] {
+section > a[href="/extension"],
+/* Desktop uses native Discord IPC via the tray, not the disabled browser-extension Discord flow. */
+section > a[href="/settings/discord"] {
   display: none;
 }
 

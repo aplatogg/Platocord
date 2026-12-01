@@ -8,12 +8,14 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
+use std::os::windows::io::AsRawHandle;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, Runtime};
+use windows_sys::Win32::System::Pipes::PeekNamedPipe;
 
 use crate::media_session::MediaState;
 
@@ -29,6 +31,9 @@ const OP_CLOSE: u32 = 2;
 const MAX_FRAME_LEN: usize = 64 * 1024;
 /// Minimum interval between pipe-open attempts when Discord Desktop isn't running.
 const RECONNECT_COOLDOWN: Duration = Duration::from_secs(15);
+/// Timeout for a single Discord IPC frame read so a hung Discord process never stalls the worker.
+const IPC_READ_TIMEOUT: Duration = Duration::from_secs(3);
+const PIPE_POLL_INTERVAL: Duration = Duration::from_millis(10);
 /// Position drift threshold (seconds) above which a seek triggers a fresh SET_ACTIVITY.
 const SEEK_DRIFT_SECS: f64 = 3.0;
 
@@ -396,6 +401,7 @@ pub(crate) fn encode_frame(opcode: u32, payload: &Value) -> io::Result<Vec<u8>> 
     Ok(buf)
 }
 
+#[cfg(test)]
 pub(crate) fn read_frame<R: Read>(reader: &mut R) -> io::Result<(u32, Value)> {
     let mut header = [0u8; 8];
     reader.read_exact(&mut header)?;
@@ -409,6 +415,80 @@ pub(crate) fn read_frame<R: Read>(reader: &mut R) -> io::Result<(u32, Value)> {
     }
     let mut body = vec![0u8; len];
     reader.read_exact(&mut body)?;
+    let payload = serde_json::from_slice(&body)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    Ok((opcode, payload))
+}
+
+fn wait_for_pipe_data(pipe: &File, timeout: Duration) -> io::Result<()> {
+    let deadline = Instant::now() + timeout;
+    let handle = pipe.as_raw_handle();
+    loop {
+        let mut avail: u32 = 0;
+        let ok = unsafe {
+            PeekNamedPipe(
+                handle,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                &mut avail,
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if avail > 0 {
+            return Ok(());
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "Discord IPC read timed out",
+            ));
+        }
+        thread::sleep(PIPE_POLL_INTERVAL.min(deadline - now));
+    }
+}
+
+fn read_pipe_exact(pipe: &mut File, buf: &mut [u8], deadline: Instant) -> io::Result<()> {
+    let mut offset = 0;
+    while offset < buf.len() {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "Discord IPC read timed out",
+            ));
+        }
+        wait_for_pipe_data(pipe, remaining)?;
+        let n = pipe.read(&mut buf[offset..])?;
+        if n == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "Discord IPC pipe closed",
+            ));
+        }
+        offset += n;
+    }
+    Ok(())
+}
+
+fn read_pipe_frame(pipe: &mut File, timeout: Duration) -> io::Result<(u32, Value)> {
+    let deadline = Instant::now() + timeout;
+    let mut header = [0u8; 8];
+    read_pipe_exact(pipe, &mut header, deadline)?;
+    let opcode = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
+    let len = u32::from_le_bytes([header[4], header[5], header[6], header[7]]) as usize;
+    if len > MAX_FRAME_LEN {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Discord IPC frame exceeded limit",
+        ));
+    }
+    let mut body = vec![0u8; len];
+    read_pipe_exact(pipe, &mut body, deadline)?;
     let payload = serde_json::from_slice(&body)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     Ok((opcode, payload))
@@ -442,7 +522,7 @@ impl IpcConn {
                     )?;
                     pipe.write_all(&handshake)?;
                     pipe.flush()?;
-                    let (op, resp) = read_frame(&mut pipe)?;
+                    let (op, resp) = read_pipe_frame(&mut pipe, IPC_READ_TIMEOUT)?;
                     if op == OP_CLOSE || is_ipc_error(&resp) {
                         return Err(io::Error::new(
                             io::ErrorKind::ConnectionRefused,
@@ -472,7 +552,7 @@ impl IpcConn {
         if self.pipe.write_all(&frame).is_err() || self.pipe.flush().is_err() {
             return SendOutcome::Disconnected;
         }
-        match read_frame(&mut self.pipe) {
+        match read_pipe_frame(&mut self.pipe, IPC_READ_TIMEOUT) {
             Ok((op, _)) if op == OP_CLOSE => SendOutcome::Disconnected,
             Ok((_, resp)) if is_ipc_error(&resp) => SendOutcome::PayloadRejected,
             Ok(_) => SendOutcome::Ok,

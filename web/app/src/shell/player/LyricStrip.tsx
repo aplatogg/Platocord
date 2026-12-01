@@ -19,6 +19,7 @@ const POLL_MS = 100;
 export function LyricStrip({ onOpen }: { onOpen: () => void }) {
   const lyrics = useLyrics();
   const videoId = usePlayer((s) => s.nowPlaying?.videoId ?? '');
+  const playing = usePlayer((s) => s.status === 'playing');
   const lines = lyrics.data?.lines ?? null;
   const synced = !!lyrics.data?.synced;
   const offsetMs = useLyricsOffset((s) => s.offsetMs);
@@ -30,10 +31,26 @@ export function LyricStrip({ onOpen }: { onOpen: () => void }) {
     if (!lines || !synced) return;
     // Shifted as the lyrics pane is, so the strip and the pane agree (PlayerLyrics.kt adjustedLyricsPosition).
     const tick = () => setIndex(currentLineIndex(lines, adjustedLyricsPosition((getPlayhead()?.sec ?? 0) * 1000, offsetMs)));
-    tick();
-    const timer = setInterval(tick, POLL_MS);
-    return () => clearInterval(timer);
-  }, [lines, synced, offsetMs]);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const sync = () => {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (!document.hidden) {
+        tick();
+        if (playing) {
+          timer = setInterval(tick, POLL_MS);
+        }
+      }
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      if (timer !== null) clearInterval(timer);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [lines, synced, offsetMs, playing]);
 
   let text: string | null = null;
   if (lines?.length && synced) {

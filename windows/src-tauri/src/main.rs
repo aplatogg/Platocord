@@ -15,13 +15,14 @@ mod media_session;
 mod memory;
 mod prefs;
 mod sign_in;
+mod taskbar;
 mod title_bar;
 mod tray;
 mod update;
 #[cfg(test)]
 mod upstream;
 
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Manager, PhysicalPosition, PhysicalSize, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
 
 /// Every webview in the app gets these (WebView2 refuses a second webview whose
 /// options differ). Tauri's defaults, which setting any replaces: its disabled
@@ -33,21 +34,103 @@ pub const BROWSER_ARGS: &str = concat!(
     " --autoplay-policy=no-user-gesture-required",
 );
 
+pub(crate) fn cli_media_action(args: &[String]) -> Option<&'static str> {
+    args.iter().find_map(|arg| match arg.as_str() {
+        "--play-pause" => Some("toggle"),
+        "--play" => Some("play"),
+        "--pause" => Some("pause"),
+        "--next" => Some("nexttrack"),
+        "--prev" | "--previous" => Some("previoustrack"),
+        _ => None,
+    })
+}
+
+fn capture_window_bounds<R: Runtime>(window: &Window<R>) {
+    if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let Some(prefs) = window.app_handle().try_state::<prefs::PrefsState>() else {
+        return;
+    };
+    let maximized = window.is_maximized().unwrap_or(false);
+    if maximized {
+        if let Some(mut prev) = prefs.get().window_bounds {
+            prev.maximized = true;
+            prefs.set_window_bounds(prev);
+        }
+        return;
+    }
+    let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) else {
+        return;
+    };
+    if size.width < 400 || size.height < 600 {
+        return;
+    }
+    prefs.set_window_bounds(prefs::WindowBounds {
+        x: pos.x,
+        y: pos.y,
+        width: size.width,
+        height: size.height,
+        maximized: false,
+    });
+}
+
+fn restore_window_bounds<R: Runtime>(window: &Window<R>, bounds: prefs::WindowBounds, start_minimized: bool) {
+    let Ok(monitors) = window.available_monitors() else {
+        return;
+    };
+    let rects: Vec<(i32, i32, u32, u32)> = monitors
+        .into_iter()
+        .map(|m| {
+            let p = m.position();
+            let s = m.size();
+            (p.x, p.y, s.width, s.height)
+        })
+        .collect();
+    if !prefs::bounds_fit_monitors(bounds, &rects) {
+        return;
+    }
+    let _ = window.set_size(PhysicalSize::new(bounds.width, bounds.height));
+    let _ = window.set_position(PhysicalPosition::new(bounds.x, bounds.y));
+    if bounds.maximized && !start_minimized {
+        let _ = window.maximize();
+    }
+}
+
 fn main() {
     tauri::Builder::default()
-        // A second launch (a taskbar pin, a shortcut) focuses the running player (even if hidden in tray).
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            tray::show_window(app);
+        // A second launch (a taskbar pin, a shortcut, or CLI media control) either controls
+        // playback silently or focuses the running player (even if hidden in tray).
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(action) = cli_media_action(&args) {
+                if action == "toggle" {
+                    let playing = app
+                        .try_state::<media_session::Controls>()
+                        .is_some_and(|c| c.is_playing());
+                    media_session::dispatch_action(app, if playing { "pause" } else { "play" });
+                } else {
+                    media_session::dispatch_action(app, action);
+                }
+            } else {
+                tray::show_window(app);
+            }
         }))
         .register_uri_scheme_protocol(sign_in::SCHEME, |_ctx, _request| sign_in::serve())
         .invoke_handler(tauri::generate_handler![media_session::media_session])
         .on_window_event(|window, event| {
             match event {
+                WindowEvent::Moved(_) => {
+                    capture_window_bounds(window);
+                }
                 WindowEvent::Resized(_) => {
                     sign_in::relayout(window.app_handle());
                     memory::follow_window(window);
+                    capture_window_bounds(window);
                 }
                 WindowEvent::CloseRequested { api, .. } => {
+                    if let Some(prefs) = window.app_handle().try_state::<prefs::PrefsState>() {
+                        prefs.flush();
+                    }
                     if window
                         .app_handle()
                         .try_state::<prefs::PrefsState>()
@@ -103,11 +186,15 @@ fn main() {
                 files::allow_player_file_access(&webview);
             }
             if let Some(window) = app.get_window("main") {
+                if let Some(bounds) = initial_prefs.window_bounds {
+                    restore_window_bounds(&window, bounds, start_minimized);
+                }
                 title_bar::apply(&window);
                 if initial_prefs.always_on_top {
                     let _ = window.set_always_on_top(true);
                 }
                 media_session::init(app.handle(), &window);
+                taskbar::init(app.handle(), &window);
             }
             let tray_ok = tray::init(app.handle()).is_ok();
             if start_minimized {
@@ -124,7 +211,26 @@ fn main() {
         .expect("Platocord failed to start")
         .run(|app, event| {
             if matches!(event, RunEvent::Exit) {
+                if let Some(prefs) = app.try_state::<prefs::PrefsState>() {
+                    prefs.flush();
+                }
                 discord_rpc::shutdown(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cli_media_action;
+
+    #[test]
+    fn cli_media_flags_map_to_expected_actions() {
+        assert_eq!(cli_media_action(&["platocord.exe".into(), "--play-pause".into()]), Some("toggle"));
+        assert_eq!(cli_media_action(&["platocord.exe".into(), "--play".into()]), Some("play"));
+        assert_eq!(cli_media_action(&["platocord.exe".into(), "--pause".into()]), Some("pause"));
+        assert_eq!(cli_media_action(&["platocord.exe".into(), "--next".into()]), Some("nexttrack"));
+        assert_eq!(cli_media_action(&["platocord.exe".into(), "--prev".into()]), Some("previoustrack"));
+        assert_eq!(cli_media_action(&["platocord.exe".into(), "--previous".into()]), Some("previoustrack"));
+        assert_eq!(cli_media_action(&["platocord.exe".into(), "--minimized".into()]), None);
+    }
 }

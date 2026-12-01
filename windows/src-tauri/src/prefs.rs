@@ -19,12 +19,22 @@ const STARTUP_APPROVED_SUBKEY: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 const RUN_VALUE_NAME: &str = "Platocord";
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct WindowBounds {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub maximized: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct DesktopPrefs {
     pub close_to_tray: bool,
     pub discord_rpc: bool,
     pub always_on_top: bool,
+    pub window_bounds: Option<WindowBounds>,
 }
 
 impl Default for DesktopPrefs {
@@ -33,6 +43,7 @@ impl Default for DesktopPrefs {
             close_to_tray: true,
             discord_rpc: true,
             always_on_top: false,
+            window_bounds: None,
         }
     }
 }
@@ -64,6 +75,23 @@ impl PrefsState {
         self.inner.lock().unwrap().clone()
     }
 
+    fn write_snapshot(&self, snapshot: &DesktopPrefs) {
+        let Some(path) = &self.path else { return };
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string_pretty(snapshot) {
+            let tmp = path.with_extension("json.tmp");
+            if fs::write(&tmp, json).is_ok() {
+                if fs::rename(&tmp, path).is_err() {
+                    let _ = fs::remove_file(&tmp);
+                }
+            } else {
+                let _ = fs::remove_file(&tmp);
+            }
+        }
+    }
+
     fn update<F>(&self, mutate: F) -> DesktopPrefs
     where
         F: FnOnce(&mut DesktopPrefs),
@@ -72,21 +100,7 @@ impl PrefsState {
         mutate(&mut guard);
         let snapshot = guard.clone();
         drop(guard);
-        if let Some(path) = &self.path {
-            if let Some(parent) = path.parent() {
-                let _ = fs::create_dir_all(parent);
-            }
-            if let Ok(json) = serde_json::to_string_pretty(&snapshot) {
-                let tmp = path.with_extension("json.tmp");
-                if fs::write(&tmp, json).is_ok() {
-                    if fs::rename(&tmp, path).is_err() {
-                        let _ = fs::remove_file(&tmp);
-                    }
-                } else {
-                    let _ = fs::remove_file(&tmp);
-                }
-            }
-        }
+        self.write_snapshot(&snapshot);
         snapshot
     }
 
@@ -101,6 +115,31 @@ impl PrefsState {
     pub fn set_always_on_top(&self, enabled: bool) -> DesktopPrefs {
         self.update(|p| p.always_on_top = enabled)
     }
+
+    pub fn set_window_bounds(&self, bounds: WindowBounds) {
+        let mut guard = self.inner.lock().unwrap();
+        guard.window_bounds = Some(bounds);
+    }
+
+    pub fn flush(&self) {
+        let snapshot = self.get();
+        self.write_snapshot(&snapshot);
+    }
+}
+
+pub(crate) fn bounds_fit_monitors(bounds: WindowBounds, monitors: &[(i32, i32, u32, u32)]) -> bool {
+    if bounds.width < 400 || bounds.height < 600 || monitors.is_empty() {
+        return false;
+    }
+    let win_right = i64::from(bounds.x) + i64::from(bounds.width);
+    let win_bottom = i64::from(bounds.y) + i64::from(bounds.height);
+    monitors.iter().any(|&(mx, my, mw, mh)| {
+        let mon_right = i64::from(mx) + i64::from(mw);
+        let mon_bottom = i64::from(my) + i64::from(mh);
+        let overlap_x = win_right.min(mon_right) - i64::from(bounds.x).max(i64::from(mx));
+        let overlap_y = win_bottom.min(mon_bottom) - i64::from(bounds.y).max(i64::from(my));
+        overlap_x >= 100 && overlap_y >= 60
+    })
 }
 
 fn to_wide_null(s: &str) -> Vec<u16> {
@@ -253,7 +292,10 @@ pub fn migrate_autostart_flag() {
 
 #[cfg(test)]
 mod tests {
-    use super::{DesktopPrefs, is_startup_approved_bytes, needs_minimized_migration};
+    use super::{
+        DesktopPrefs, WindowBounds, bounds_fit_monitors, is_startup_approved_bytes,
+        needs_minimized_migration,
+    };
 
     #[test]
     fn default_prefs_match_expected_behavior() {
@@ -261,6 +303,7 @@ mod tests {
         assert!(prefs.close_to_tray);
         assert!(prefs.discord_rpc);
         assert!(!prefs.always_on_top);
+        assert!(prefs.window_bounds.is_none());
     }
 
     #[test]
@@ -269,6 +312,13 @@ mod tests {
             close_to_tray: false,
             discord_rpc: true,
             always_on_top: true,
+            window_bounds: Some(WindowBounds {
+                x: 120,
+                y: 80,
+                width: 1400,
+                height: 900,
+                maximized: false,
+            }),
         };
         let json = serde_json::to_string(&original).unwrap();
         let decoded: DesktopPrefs = serde_json::from_str(&json).unwrap();
@@ -278,6 +328,24 @@ mod tests {
         assert!(partial.close_to_tray);
         assert!(partial.discord_rpc);
         assert!(partial.always_on_top);
+        assert!(partial.window_bounds.is_none());
+    }
+
+    #[test]
+    fn window_bounds_require_minimum_size_and_monitor_overlap() {
+        let monitors = [(0, 0, 1920, 1080)];
+        assert!(bounds_fit_monitors(
+            WindowBounds { x: 100, y: 100, width: 1280, height: 800, maximized: false },
+            &monitors
+        ));
+        assert!(!bounds_fit_monitors(
+            WindowBounds { x: 3000, y: 100, width: 1280, height: 800, maximized: false },
+            &monitors
+        ));
+        assert!(!bounds_fit_monitors(
+            WindowBounds { x: 100, y: 100, width: 200, height: 800, maximized: false },
+            &monitors
+        ));
     }
 
     #[test]

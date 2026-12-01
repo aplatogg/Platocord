@@ -32,6 +32,7 @@ export function BestPartPill() {
 
 function Pill({ videoId }: { videoId: string }) {
   const durationMs = usePlayer((s) => Math.round((s.nowPlaying?.durationSec ?? 0) * 1000));
+  const playing = usePlayer((s) => s.status === 'playing');
   // Not while AutoMix is mixing into the next track: what is ahead then is the next song.
   const mixing = usePlayer((s) => s.automixState?.state === 'scheduled');
   const heat = useQuery({ queryKey: ['best-part-heat', videoId], queryFn: () => heatmapFor(videoId), staleTime: Infinity, retry: false });
@@ -53,10 +54,26 @@ function Pill({ videoId }: { videoId: string }) {
       // Further on is a skip past it, and the button comes back for a seek to before it.
       if (ms >= at - AHEAD_SLACK_MS && ms <= at + HEARD_WINDOW_MS) setHeard(true);
     };
-    check();
-    const timer = setInterval(check, POLL_MS);
-    return () => clearInterval(timer);
-  }, [at]);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const sync = () => {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+      if (!document.hidden) {
+        check();
+        if (playing) {
+          timer = setInterval(check, POLL_MS);
+        }
+      }
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      if (timer !== null) clearInterval(timer);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [at, playing]);
 
   if (at === null) return null;
   const shown = ahead && !heard && !mixing;

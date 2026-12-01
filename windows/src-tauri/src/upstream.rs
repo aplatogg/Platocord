@@ -103,6 +103,19 @@ fn extension_entries_are_where_player_css_hides_them() {
 }
 
 #[test]
+fn discord_settings_entry_is_where_player_css_hides_it() {
+    // shell/player.css: `section > a[href="/settings/discord"]`.
+    let settings = upstream("web/app/src/pages/SettingsPage.tsx");
+    let row = settings.find("to=\"/settings/discord\"").expect("Settings' Discord row moved");
+    let section = settings[..row].rfind("<section").expect("Settings' Discord row is no longer in a <section>");
+    assert!(
+        !settings[section..row].contains("</section>") && settings[..row].rfind("<LinkRow") > Some(section),
+        "Settings' Discord row is no longer a LinkRow directly in its <section>; update shell/player.css"
+    );
+    assert!(settings.contains("<PrefetchLink to={to}"), "LinkRow no longer renders a link at its root; update shell/player.css");
+}
+
+#[test]
 fn player_still_reports_through_media_session() {
     // shell/media-session.js mirrors navigator.mediaSession to Windows' media controls.
     let mut sources = String::new();

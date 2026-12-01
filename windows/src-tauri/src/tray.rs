@@ -146,6 +146,9 @@ pub fn show_window<R: Runtime>(app: &AppHandle<R>) {
 }
 
 pub fn hide_window<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(prefs) = app.try_state::<prefs::PrefsState>() {
+        prefs.flush();
+    }
     if let Some(window) = app.get_window("main") {
         let _ = window.hide();
         memory::set_background(&window, true);

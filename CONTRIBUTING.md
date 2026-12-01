@@ -1,75 +1,48 @@
-# Contributing to BitChord
+# Contributing to Platocord
 
-Thank you for contributing to BitChord. Follow these guidelines to ensure an efficient development and review process.
-
-## Proposing Contributions
-- Substantial features, refactors, or UI redesigns should normally be discussed before implementation. Open an issue on GitHub to outline your proposal.
-- Straightforward bug fixes, documentation improvements, or minor corrections can be submitted directly as a Pull Request.
+Thank you for contributing to Platocord. Follow these guidelines to keep changes clean, focused, and easy to verify.
 
 ## Branch and Pull Request Workflow
-Always check the repository for the current active version or development branch before starting work.
-
-New work should normally be based on the latest active version or development branch rather than `main`, unless maintainers explicitly instruct otherwise. For example, during the `v1.6.x` release cycle, contributions branch from `v1.6.1`. As new release cycles begin, the target branch will advance accordingly.
-
-When contributing:
-- Fork the repository and create a descriptive branch (e.g., `fix/streaming-buffer`, `docs/translation-guide`).
-- Keep pull requests focused on a single change or bug fix. Avoid mixing unrelated refactors, cosmetic tweaks, or mass reformatting with functional changes.
-- Keep your branch reasonably synchronized with the target base branch.
-- Provide a clear PR description explaining what was changed and why.
-- Include relevant testing and validation details with your PR.
-- Address review feedback promptly and keep discussions focused on technical merits.
+- Fork the repository and create a descriptive branch from `main` (e.g., `fix/discord-pipe-timeout`, `feat/taskbar-controls`).
+- Keep pull requests focused on a single fix or feature. Avoid mixing unrelated refactors or formatting churn with functional changes.
+- Provide a clear description of what changed, why, and which local checks passed.
 
 ## Development Setup
-The project requires the following tools:
-- **JDK**: Java Development Kit 17 (Eclipse Temurin 17 recommended).
-- **Android SDK**: `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`.
-- **C/C++ NDK & CMake**: CMake 3.22.1+ and Android NDK (for native audio DSP components configured under `app/src/main/cpp`).
-- **Listen Together Backend (Optional)**: Go 1.22+ if developing or testing the party server (`backend/`).
+Platocord targets **Windows 11** using Tauri 2 + WebView2:
+- **Rust**: Stable toolchain (`x86_64-pc-windows-msvc`) with `cargo` and `clippy`.
+- **Node.js & pnpm**: Node.js 22+ and `pnpm` for `web/app` and `web/extension`.
+- **JDK 17**: Required only if modifying `shared/` (Kotlin Multiplatform bridge exported via `:shared:exportWeb`).
+- **Build Tools**: Visual Studio Build Tools (MSVC) and WebView2 Runtime (pre-installed on Windows 11).
 
 ## Build and Test Commands
-Run Gradle commands from the repository root.
+Run from the repository root:
 
-Build:
-```bash
-./gradlew assembleDevDebug
-```
-
-Windows:
+Web player build:
 ```powershell
-.\gradlew.bat assembleDevDebug
+pnpm --dir web/app run build
 ```
 
-Tests:
-```bash
-./gradlew testDevDebugUnitTest
-```
-
-Windows:
+Rust unit tests and upstream contract tests:
 ```powershell
-.\gradlew.bat testDevDebugUnitTest
+$env:CARGO_BUILD_JOBS = "4"
+cargo test --manifest-path windows/src-tauri/Cargo.toml
 ```
 
-Run a specific test:
-```bash
-./gradlew testDevDebugUnitTest --tests "com.music.bitchord.playback.audio.DirectAudioStreamingRegressionTest"
+Rust lint (must pass with zero warnings):
+```powershell
+$env:CARGO_BUILD_JOBS = "4"
+cargo clippy --manifest-path windows/src-tauri/Cargo.toml --all-targets -- -D warnings
+```
+
+Shared KMP web export (when touching `shared/`):
+```powershell
+.\gradlew.bat :shared:exportWeb
 ```
 
 ## Code Quality
-- Follow idiomatic Kotlin and Jetpack Compose conventions.
-- Maintain the project's existing architecture and separation of concerns (UI, domain logic, playback services, and data repositories).
-- Write unit tests for new logic, fixes, and edge cases.
-- Contributors should run relevant tests, must not introduce new failures, and should document known pre-existing failures when applicable.
-- Keep diffs focused and minimal. Avoid unnecessary third-party dependencies.
+- Keep Rust changes modular, idiomatic, and covered by unit tests where pure logic applies.
+- Keep `windows/src-tauri/src/upstream.rs` contract tests green whenever modifying `web/app` or `web/extension` integration points.
+- Never commit secrets, personal tokens, or user data.
 
-## Audio Changes and Telemetry
-For audio changes: application telemetry must not be presented as proof of physical hardware behavior unless that hardware behavior was actually verified.
-
-Distinguish clearly between source metadata, decoder format, internal DSP format, AudioTrack output, AudioFlinger/HAL state, advertised device capability, and external physical endpoint behavior.
-
-## Review Process
-All pull requests require review and approval by repository maintainers before merging. Maintainers review changes for correctness, architecture fit, and maintainability.
-
-## Dependencies and Licensing
-BitChord is licensed under the **GNU General Public License v3.0 (GPLv3)**.
-
-All contributed code and dependencies must be strictly compatible with GPLv3. Avoid introducing external dependencies unless strictly necessary; any new dependency must be evaluated for necessity, binary size, and license compliance.
+## Licensing
+Platocord is licensed under the **GNU General Public License v3.0 (GPLv3)**. All contributions and dependencies must remain compatible with GPLv3.
