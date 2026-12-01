@@ -56,6 +56,7 @@ jobs:
 
       - name: Configure signing
         env:
+          EVENT_NAME: ${{ github.event_name }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -69,6 +70,9 @@ jobs:
           keyAlias=$ANDROID_KEY_ALIAS
           keyPassword=$ANDROID_KEY_PASSWORD
           EOF
+          elif [ "$EVENT_NAME" = "release" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is required for release builds; refusing to sign with an ephemeral keystore."
+            exit 1
           else
             echo "::notice::ANDROID_KEYSTORE_BASE64 not set; signing with ephemeral CI keystore."
             keytool -genkeypair -v -keystore platocord-release.jks \
