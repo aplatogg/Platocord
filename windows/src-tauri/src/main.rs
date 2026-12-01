@@ -196,17 +196,15 @@ fn main() {
                 taskbar::init(app.handle(), &window);
             }
             let tray_ok = tray::init(app.handle()).is_ok();
-            if start_minimized {
-                if tray_ok {
-                    tray::set_pending_maximize(app.handle(), saved_maximized);
-                    tray::hide_window(app.handle());
-                } else {
-                    tray::set_pending_maximize(app.handle(), saved_maximized);
-                    tray::show_window(app.handle());
-                }
+            if start_minimized && tray_ok {
+                tray::set_pending_maximize(app.handle(), saved_maximized);
+                tray::hide_window(app.handle());
             } else {
                 tray::set_pending_maximize(app.handle(), saved_maximized);
                 tray::show_window(app.handle());
+                if !tray_ok && saved_maximized && let Some(window) = app.get_window("main") {
+                    let _ = window.maximize();
+                }
             }
             update::spawn(app.handle());
             Ok(())

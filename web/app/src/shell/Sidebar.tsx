@@ -249,7 +249,7 @@ export function Sidebar() {
           </SidebarLink>
           <div className="flex items-center justify-between rail:justify-center">
             <a className="inline-flex items-center gap-1 ps-1 rail:hidden type-callout text-primary hover:underline" href={config.androidAppUrl} target="_blank" rel="noreferrer">
-              <span>Get the Android app</span>
+              <span>Platocord on GitHub</span>
               <ArrowUpRight size={14} strokeWidth={2} />
             </a>
             <SidebarLink to="/settings" className="grid size-7 place-items-center rounded-nav text-secondary hover:bg-quinary hover:text-primary aria-[current=page]:bg-nav-selected aria-[current=page]:text-key" aria-label="Settings" title="Settings" onClick={close}>
