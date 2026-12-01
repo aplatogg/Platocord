@@ -189,6 +189,21 @@ fn sync_toggle_label<R: Runtime>(app: &AppHandle<R>, visible: bool) {
     }
 }
 
+pub fn sync_checks(app: &AppHandle<Wry>, dto: &prefs::DesktopPrefsDto) {
+    if let Some(tray) = app.try_state::<TrayState>() {
+        let _ = tray.close_to_tray.set_checked(dto.close_to_tray);
+        let _ = tray.discord_rpc.set_checked(dto.discord_rpc);
+        let _ = tray.always_on_top.set_checked(dto.always_on_top);
+        let _ = tray.autostart.set_checked(dto.autostart);
+    }
+}
+
+fn notify_prefs_changed(app: &AppHandle<Wry>) {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.eval("window.dispatchEvent(new CustomEvent('platocord:desktop-prefs-changed'))");
+    }
+}
+
 fn handle_menu(app: &AppHandle<Wry>, id: &str) {
     match id {
         ID_PLAY_PAUSE => {
@@ -204,6 +219,7 @@ fn handle_menu(app: &AppHandle<Wry>, id: &str) {
                 let next = !prefs.get().close_to_tray;
                 prefs.set_close_to_tray(next);
                 let _ = tray.close_to_tray.set_checked(next);
+                notify_prefs_changed(app);
             }
         }
         ID_DISCORD_RPC => {
@@ -212,6 +228,7 @@ fn handle_menu(app: &AppHandle<Wry>, id: &str) {
                 prefs.set_discord_rpc(next);
                 let _ = tray.discord_rpc.set_checked(next);
                 discord_rpc::set_enabled(app, next);
+                notify_prefs_changed(app);
             }
         }
         ID_ALWAYS_ON_TOP => {
@@ -222,6 +239,7 @@ fn handle_menu(app: &AppHandle<Wry>, id: &str) {
                 if let Some(window) = app.get_window("main") {
                     let _ = window.set_always_on_top(next);
                 }
+                notify_prefs_changed(app);
             }
         }
         ID_AUTOSTART => {
@@ -229,6 +247,7 @@ fn handle_menu(app: &AppHandle<Wry>, id: &str) {
                 let next = !prefs::is_autostart_enabled();
                 let _ = prefs::set_autostart(next);
                 let _ = tray.autostart.set_checked(prefs::is_autostart_enabled());
+                notify_prefs_changed(app);
             }
         }
         ID_TOGGLE_WINDOW => toggle_visibility(app),

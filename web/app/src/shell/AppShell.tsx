@@ -128,11 +128,11 @@ export function AppShell() {
   if (mobile) {
     banner = (
       <Banner
-        title="Platocord is better in the app."
-        detail="Phone browsers can’t run the Platocord extension. The Android app has everything."
+        title="Platocord is better on desktop."
+        detail="Phone browsers can’t run the Platocord extension. Use Platocord on Windows 11 for the full experience."
         action={
-          <a className={bannerButtonClass} href={config.androidAppUrl} target="_blank" rel="noreferrer">
-            Get the App
+          <a className={bannerButtonClass} href={config.projectUrl} target="_blank" rel="noreferrer">
+            Get Platocord
           </a>
         }
       />

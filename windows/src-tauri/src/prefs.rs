@@ -29,6 +29,24 @@ pub struct WindowBounds {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopPrefsDto {
+    pub close_to_tray: bool,
+    pub discord_rpc: bool,
+    pub always_on_top: bool,
+    pub autostart: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopPrefsPatch {
+    pub close_to_tray: Option<bool>,
+    pub discord_rpc: Option<bool>,
+    pub always_on_top: Option<bool>,
+    pub autostart: Option<bool>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct DesktopPrefs {
     pub close_to_tray: bool,
@@ -116,6 +134,20 @@ impl PrefsState {
         self.update(|p| p.always_on_top = enabled)
     }
 
+    pub fn apply_patch(&self, patch: &DesktopPrefsPatch) -> DesktopPrefs {
+        self.update(|p| {
+            if let Some(close_to_tray) = patch.close_to_tray {
+                p.close_to_tray = close_to_tray;
+            }
+            if let Some(discord_rpc) = patch.discord_rpc {
+                p.discord_rpc = discord_rpc;
+            }
+            if let Some(always_on_top) = patch.always_on_top {
+                p.always_on_top = always_on_top;
+            }
+        })
+    }
+
     pub fn set_window_bounds(&self, bounds: WindowBounds) {
         let mut guard = self.inner.lock().unwrap();
         guard.window_bounds = Some(bounds);
@@ -125,6 +157,44 @@ impl PrefsState {
         let snapshot = self.get();
         self.write_snapshot(&snapshot);
     }
+
+    pub fn snapshot_dto(&self) -> DesktopPrefsDto {
+        let current = self.get();
+        DesktopPrefsDto {
+            close_to_tray: current.close_to_tray,
+            discord_rpc: current.discord_rpc,
+            always_on_top: current.always_on_top,
+            autostart: is_autostart_enabled(),
+        }
+    }
+}
+
+#[tauri::command]
+pub fn desktop_prefs_get(prefs: tauri::State<'_, PrefsState>) -> DesktopPrefsDto {
+    prefs.snapshot_dto()
+}
+
+#[tauri::command]
+pub fn desktop_prefs_set(
+    app: AppHandle<tauri::Wry>,
+    patch: DesktopPrefsPatch,
+    prefs: tauri::State<'_, PrefsState>,
+) -> DesktopPrefsDto {
+    prefs.apply_patch(&patch);
+    if let Some(discord_rpc) = patch.discord_rpc {
+        crate::discord_rpc::set_enabled(&app, discord_rpc);
+    }
+    if let Some(always_on_top) = patch.always_on_top
+        && let Some(window) = app.get_window("main")
+    {
+        let _ = window.set_always_on_top(always_on_top);
+    }
+    if let Some(autostart) = patch.autostart {
+        let _ = set_autostart(autostart);
+    }
+    let dto = prefs.snapshot_dto();
+    crate::tray::sync_checks(&app, &dto);
+    dto
 }
 
 pub(crate) fn bounds_fit_monitors(bounds: WindowBounds, monitors: &[(i32, i32, u32, u32)]) -> bool {
@@ -360,5 +430,48 @@ mod tests {
         assert!(needs_minimized_migration(r#""C:\App\platocord.exe""#));
         assert!(!needs_minimized_migration(r#""C:\App\platocord.exe" --minimized"#));
         assert!(!needs_minimized_migration(""));
+    }
+
+    #[test]
+    fn desktop_prefs_dto_serializes_camel_case() {
+        let dto = super::DesktopPrefsDto {
+            close_to_tray: true,
+            discord_rpc: false,
+            always_on_top: true,
+            autostart: false,
+        };
+        let value = serde_json::to_value(&dto).unwrap();
+        assert_eq!(value["closeToTray"], true);
+        assert_eq!(value["discordRpc"], false);
+        assert_eq!(value["alwaysOnTop"], true);
+        assert_eq!(value["autostart"], false);
+    }
+
+    #[test]
+    fn apply_patch_preserves_window_bounds_and_untouched_fields() {
+        let bounds = WindowBounds {
+            x: 200,
+            y: 120,
+            width: 1440,
+            height: 900,
+            maximized: true,
+        };
+        let state = super::PrefsState {
+            path: None,
+            inner: std::sync::Mutex::new(DesktopPrefs {
+                close_to_tray: true,
+                discord_rpc: true,
+                always_on_top: false,
+                window_bounds: Some(bounds),
+            }),
+        };
+        let updated = state.apply_patch(&super::DesktopPrefsPatch {
+            discord_rpc: Some(false),
+            ..Default::default()
+        });
+        assert!(updated.close_to_tray);
+        assert!(!updated.discord_rpc);
+        assert!(!updated.always_on_top);
+        assert_eq!(updated.window_bounds, Some(bounds));
     }
 }

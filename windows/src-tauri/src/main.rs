@@ -114,7 +114,11 @@ fn main() {
             }
         }))
         .register_uri_scheme_protocol(sign_in::SCHEME, |_ctx, _request| sign_in::serve())
-        .invoke_handler(tauri::generate_handler![media_session::media_session])
+        .invoke_handler(tauri::generate_handler![
+            media_session::media_session,
+            prefs::desktop_prefs_get,
+            prefs::desktop_prefs_set,
+        ])
         .on_window_event(|window, event| {
             match event {
                 WindowEvent::Moved(_) => {

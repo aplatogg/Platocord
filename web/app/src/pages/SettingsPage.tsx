@@ -1,4 +1,4 @@
-import { Archive, ChevronLeft, CircleArrowDown, CircleEllipsis, CirclePlay, History, LibraryBig, PaintbrushVertical, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
+import { Archive, ChevronLeft, CircleArrowDown, CircleEllipsis, CirclePlay, History, LibraryBig, Monitor, PaintbrushVertical, Puzzle, Search, User, Users, Video, X } from 'lucide-react';
 import { useState, type ComponentType } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { SiDiscord, SiSpotify } from 'react-icons/si';
@@ -12,6 +12,7 @@ import { useHistorySettings } from '@/playback/historyReporting';
 import { offlineSupported } from '@/playback/offline/store';
 import { AppearanceSettings } from './AppearanceSettings';
 import { DownloadsSettings, PremiumAudioToggle, YourDataSettings } from './DataSettings';
+import { DesktopSettings, isDesktopApp } from './DesktopSettings';
 import { ContentSettings, SpotifyIntegration } from './IntegrationSettings';
 import { LocalMusicSettings } from './LocalMusicSettings';
 import { MiscSettings, PlaybackSettings } from './PlayerSettings';
@@ -54,6 +55,7 @@ function youtubeText(auth: ReturnType<typeof useYtAuth>): string {
  * browser can't open a folder, to say so.
  */
 const CATEGORIES: { id: string; title: string; icon: Glyph; Rows: ComponentType; shown?: () => boolean }[] = [
+  { id: 'desktop', title: 'Desktop', icon: Monitor, Rows: DesktopSettings, shown: isDesktopApp },
   { id: 'downloads', title: 'Downloads', icon: CircleArrowDown, Rows: DownloadsSettings, shown: offlineSupported },
   { id: 'playback', title: 'Playback', icon: CirclePlay, Rows: PlaybackSettings },
   { id: 'content', title: 'Content Preferences', icon: Video, Rows: ContentSettings },

@@ -21,7 +21,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::WinRT::ISystemMediaTransportControlsInterop;
 use windows::core::{HSTRING, Ref, Result, factory};
 
-use crate::{discord_rpc, taskbar, tray};
+use crate::{discord_rpc, memory, taskbar, tray};
 
 pub struct Controls {
     smtc: Option<SystemMediaTransportControls>,
@@ -119,12 +119,14 @@ pub fn media_session(
     controls: State<'_, Controls>,
     presence: State<'_, discord_rpc::Presence>,
 ) {
-    controls.playing.store(state.playback == "playing", Ordering::Relaxed);
+    let playing = state.playback == "playing";
+    controls.playing.store(playing, Ordering::Relaxed);
     // Best effort: the player keeps playing whatever Windows or Discord makes of it.
     let _ = update(&controls, &state);
     discord_rpc::update(&presence, &state);
     tray::update_media(&app, &state);
-    taskbar::set_playing(&app, state.playback == "playing");
+    taskbar::set_playing(&app, playing);
+    memory::set_playing(&app, playing);
 }
 
 /// Converts seconds into WinRT TimeSpan ticks (100-nanosecond intervals).

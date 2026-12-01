@@ -248,7 +248,7 @@ export function Sidebar() {
             )}
           </SidebarLink>
           <div className="flex items-center justify-between rail:justify-center">
-            <a className="inline-flex items-center gap-1 ps-1 rail:hidden type-callout text-primary hover:underline" href={config.androidAppUrl} target="_blank" rel="noreferrer">
+            <a className="inline-flex items-center gap-1 ps-1 rail:hidden type-callout text-primary hover:underline" href={config.projectUrl} target="_blank" rel="noreferrer">
               <span>Platocord on GitHub</span>
               <ArrowUpRight size={14} strokeWidth={2} />
             </a>
