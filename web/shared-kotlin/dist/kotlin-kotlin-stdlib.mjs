@@ -9085,15 +9085,15 @@ function contains_6(_this__u8e3s4, other, ignoreCase) {
   ignoreCase = ignoreCase === VOID ? false : ignoreCase;
   var tmp;
   if (typeof other === 'string') {
-    tmp = indexOf_5(_this__u8e3s4, other, VOID, ignoreCase) >= 0;
+    tmp = indexOf_6(_this__u8e3s4, other, VOID, ignoreCase) >= 0;
   } else {
-    tmp = indexOf_6(_this__u8e3s4, other, 0, charSequenceLength(_this__u8e3s4), ignoreCase) >= 0;
+    tmp = indexOf_7(_this__u8e3s4, other, 0, charSequenceLength(_this__u8e3s4), ignoreCase) >= 0;
   }
   return tmp;
 }
 function substringBefore(_this__u8e3s4, delimiter, missingDelimiterValue) {
   missingDelimiterValue = missingDelimiterValue === VOID ? _this__u8e3s4 : missingDelimiterValue;
-  var index = indexOf_7(_this__u8e3s4, delimiter);
+  var index = indexOf_5(_this__u8e3s4, delimiter);
   return index === -1 ? missingDelimiterValue : substring(_this__u8e3s4, 0, index);
 }
 function isBlank(_this__u8e3s4) {
@@ -9135,7 +9135,7 @@ function trimEnd(_this__u8e3s4, chars) {
   }
   return toString_1(tmp$ret$1);
 }
-function indexOf_5(_this__u8e3s4, string, startIndex, ignoreCase) {
+function indexOf_5(_this__u8e3s4, char, startIndex, ignoreCase) {
   startIndex = startIndex === VOID ? 0 : startIndex;
   ignoreCase = ignoreCase === VOID ? false : ignoreCase;
   var tmp;
@@ -9146,7 +9146,30 @@ function indexOf_5(_this__u8e3s4, string, startIndex, ignoreCase) {
     tmp_0 = !(typeof _this__u8e3s4 === 'string');
   }
   if (tmp_0) {
-    tmp = indexOf_6(_this__u8e3s4, string, startIndex, charSequenceLength(_this__u8e3s4), ignoreCase);
+    // Inline function 'kotlin.charArrayOf' call
+    var tmp$ret$0 = charArrayOf([char]);
+    tmp = indexOfAny(_this__u8e3s4, tmp$ret$0, startIndex, ignoreCase);
+  } else {
+    // Inline function 'kotlin.text.nativeIndexOf' call
+    // Inline function 'kotlin.text.nativeIndexOf' call
+    var str = toString(char);
+    // Inline function 'kotlin.js.asDynamic' call
+    tmp = _this__u8e3s4.indexOf(str, startIndex);
+  }
+  return tmp;
+}
+function indexOf_6(_this__u8e3s4, string, startIndex, ignoreCase) {
+  startIndex = startIndex === VOID ? 0 : startIndex;
+  ignoreCase = ignoreCase === VOID ? false : ignoreCase;
+  var tmp;
+  var tmp_0;
+  if (ignoreCase) {
+    tmp_0 = true;
+  } else {
+    tmp_0 = !(typeof _this__u8e3s4 === 'string');
+  }
+  if (tmp_0) {
+    tmp = indexOf_7(_this__u8e3s4, string, startIndex, charSequenceLength(_this__u8e3s4), ignoreCase);
   } else {
     // Inline function 'kotlin.text.nativeIndexOf' call
     // Inline function 'kotlin.js.asDynamic' call
@@ -9156,11 +9179,11 @@ function indexOf_5(_this__u8e3s4, string, startIndex, ignoreCase) {
 }
 function contains_7(_this__u8e3s4, char, ignoreCase) {
   ignoreCase = ignoreCase === VOID ? false : ignoreCase;
-  return indexOf_7(_this__u8e3s4, char, VOID, ignoreCase) >= 0;
+  return indexOf_5(_this__u8e3s4, char, VOID, ignoreCase) >= 0;
 }
 function substringAfter(_this__u8e3s4, delimiter, missingDelimiterValue) {
   missingDelimiterValue = missingDelimiterValue === VOID ? _this__u8e3s4 : missingDelimiterValue;
-  var index = indexOf_5(_this__u8e3s4, delimiter);
+  var index = indexOf_6(_this__u8e3s4, delimiter);
   return index === -1 ? missingDelimiterValue : substring(_this__u8e3s4, index + delimiter.length | 0, _this__u8e3s4.length);
 }
 function padStart(_this__u8e3s4, length, padChar) {
@@ -9218,7 +9241,7 @@ function startsWith_0(_this__u8e3s4, prefix, ignoreCase) {
 function split_0(_this__u8e3s4, delimiter, ignoreCase, limit) {
   requireNonNegativeLimit(limit);
   var currentOffset = 0;
-  var nextIndex = indexOf_5(_this__u8e3s4, delimiter, currentOffset, ignoreCase);
+  var nextIndex = indexOf_6(_this__u8e3s4, delimiter, currentOffset, ignoreCase);
   if (nextIndex === -1 || limit === 1) {
     return listOf(toString_1(_this__u8e3s4));
   }
@@ -9233,7 +9256,7 @@ function split_0(_this__u8e3s4, delimiter, ignoreCase, limit) {
     currentOffset = nextIndex + delimiter.length | 0;
     if (isLimited && result.n() === (limit - 1 | 0))
       break $l$loop;
-    nextIndex = indexOf_5(_this__u8e3s4, delimiter, currentOffset, ignoreCase);
+    nextIndex = indexOf_6(_this__u8e3s4, delimiter, currentOffset, ignoreCase);
   }
    while (!(nextIndex === -1));
   var tmp2_0 = currentOffset;
@@ -9276,7 +9299,7 @@ function lastIndexOf(_this__u8e3s4, char, startIndex, ignoreCase) {
   }
   return tmp;
 }
-function indexOf_6(_this__u8e3s4, other, startIndex, endIndex, ignoreCase, last) {
+function indexOf_7(_this__u8e3s4, other, startIndex, endIndex, ignoreCase, last) {
   last = last === VOID ? false : last;
   var indices = !last ? numberRangeToNumber(coerceAtLeast(startIndex, 0), coerceAtMost(endIndex, charSequenceLength(_this__u8e3s4))) : downTo(coerceAtMost(startIndex, get_lastIndex_3(_this__u8e3s4)), coerceAtLeast(endIndex, 0));
   var tmp;
@@ -9312,29 +9335,6 @@ function indexOf_6(_this__u8e3s4, other, startIndex, endIndex, ignoreCase, last)
   }
   return -1;
 }
-function indexOf_7(_this__u8e3s4, char, startIndex, ignoreCase) {
-  startIndex = startIndex === VOID ? 0 : startIndex;
-  ignoreCase = ignoreCase === VOID ? false : ignoreCase;
-  var tmp;
-  var tmp_0;
-  if (ignoreCase) {
-    tmp_0 = true;
-  } else {
-    tmp_0 = !(typeof _this__u8e3s4 === 'string');
-  }
-  if (tmp_0) {
-    // Inline function 'kotlin.charArrayOf' call
-    var tmp$ret$0 = charArrayOf([char]);
-    tmp = indexOfAny(_this__u8e3s4, tmp$ret$0, startIndex, ignoreCase);
-  } else {
-    // Inline function 'kotlin.text.nativeIndexOf' call
-    // Inline function 'kotlin.text.nativeIndexOf' call
-    var str = toString(char);
-    // Inline function 'kotlin.js.asDynamic' call
-    tmp = _this__u8e3s4.indexOf(str, startIndex);
-  }
-  return tmp;
-}
 function trim(_this__u8e3s4) {
   // Inline function 'kotlin.text.trim' call
   var startIndex = 0;
@@ -9357,6 +9357,51 @@ function trim(_this__u8e3s4) {
     }
   }
   return charSequenceSubSequence(_this__u8e3s4, startIndex, endIndex + 1 | 0);
+}
+function indexOfAny(_this__u8e3s4, chars, startIndex, ignoreCase) {
+  startIndex = startIndex === VOID ? 0 : startIndex;
+  ignoreCase = ignoreCase === VOID ? false : ignoreCase;
+  var tmp;
+  if (!ignoreCase && chars.length === 1) {
+    tmp = typeof _this__u8e3s4 === 'string';
+  } else {
+    tmp = false;
+  }
+  if (tmp) {
+    var char = single(chars);
+    // Inline function 'kotlin.text.nativeIndexOf' call
+    // Inline function 'kotlin.text.nativeIndexOf' call
+    var str = toString(char);
+    // Inline function 'kotlin.js.asDynamic' call
+    return _this__u8e3s4.indexOf(str, startIndex);
+  }
+  var inductionVariable = coerceAtLeast(startIndex, 0);
+  var last = get_lastIndex_3(_this__u8e3s4);
+  if (inductionVariable <= last)
+    do {
+      var index = inductionVariable;
+      inductionVariable = inductionVariable + 1 | 0;
+      var charAtIndex = charSequenceGet(_this__u8e3s4, index);
+      var tmp$ret$3;
+      $l$block: {
+        // Inline function 'kotlin.collections.any' call
+        var inductionVariable_0 = 0;
+        var last_0 = chars.length;
+        while (inductionVariable_0 < last_0) {
+          var element = chars[inductionVariable_0];
+          inductionVariable_0 = inductionVariable_0 + 1 | 0;
+          if (equals_1(element, charAtIndex, ignoreCase)) {
+            tmp$ret$3 = true;
+            break $l$block;
+          }
+        }
+        tmp$ret$3 = false;
+      }
+      if (tmp$ret$3)
+        return index;
+    }
+     while (!(index === last));
+  return -1;
 }
 function padStart_0(_this__u8e3s4, length, padChar) {
   padChar = padChar === VOID ? _Char___init__impl__6a9atx(32) : padChar;
@@ -9475,51 +9520,6 @@ function DelimitedRangesSequence(input, startIndex, limit, getNextMatch) {
 protoOf(DelimitedRangesSequence).k = function () {
   return new DelimitedRangesSequence$iterator$1(this);
 };
-function indexOfAny(_this__u8e3s4, chars, startIndex, ignoreCase) {
-  startIndex = startIndex === VOID ? 0 : startIndex;
-  ignoreCase = ignoreCase === VOID ? false : ignoreCase;
-  var tmp;
-  if (!ignoreCase && chars.length === 1) {
-    tmp = typeof _this__u8e3s4 === 'string';
-  } else {
-    tmp = false;
-  }
-  if (tmp) {
-    var char = single(chars);
-    // Inline function 'kotlin.text.nativeIndexOf' call
-    // Inline function 'kotlin.text.nativeIndexOf' call
-    var str = toString(char);
-    // Inline function 'kotlin.js.asDynamic' call
-    return _this__u8e3s4.indexOf(str, startIndex);
-  }
-  var inductionVariable = coerceAtLeast(startIndex, 0);
-  var last = get_lastIndex_3(_this__u8e3s4);
-  if (inductionVariable <= last)
-    do {
-      var index = inductionVariable;
-      inductionVariable = inductionVariable + 1 | 0;
-      var charAtIndex = charSequenceGet(_this__u8e3s4, index);
-      var tmp$ret$3;
-      $l$block: {
-        // Inline function 'kotlin.collections.any' call
-        var inductionVariable_0 = 0;
-        var last_0 = chars.length;
-        while (inductionVariable_0 < last_0) {
-          var element = chars[inductionVariable_0];
-          inductionVariable_0 = inductionVariable_0 + 1 | 0;
-          if (equals_1(element, charAtIndex, ignoreCase)) {
-            tmp$ret$3 = true;
-            break $l$block;
-          }
-        }
-        tmp$ret$3 = false;
-      }
-      if (tmp$ret$3)
-        return index;
-    }
-     while (!(index === last));
-  return -1;
-}
 function lastIndexOfAny(_this__u8e3s4, chars, startIndex, ignoreCase) {
   startIndex = startIndex === VOID ? get_lastIndex_3(_this__u8e3s4) : startIndex;
   ignoreCase = ignoreCase === VOID ? false : ignoreCase;
@@ -9575,7 +9575,7 @@ function lastIndexOf_0(_this__u8e3s4, string, startIndex, ignoreCase) {
     tmp_0 = !(typeof _this__u8e3s4 === 'string');
   }
   if (tmp_0) {
-    tmp = indexOf_6(_this__u8e3s4, string, startIndex, 0, ignoreCase, true);
+    tmp = indexOf_7(_this__u8e3s4, string, startIndex, 0, ignoreCase, true);
   } else {
     // Inline function 'kotlin.text.nativeLastIndexOf' call
     // Inline function 'kotlin.js.asDynamic' call
@@ -9599,7 +9599,7 @@ function removeSuffix(_this__u8e3s4, suffix) {
 }
 function substringAfter_0(_this__u8e3s4, delimiter, missingDelimiterValue) {
   missingDelimiterValue = missingDelimiterValue === VOID ? _this__u8e3s4 : missingDelimiterValue;
-  var index = indexOf_7(_this__u8e3s4, delimiter);
+  var index = indexOf_5(_this__u8e3s4, delimiter);
   return index === -1 ? missingDelimiterValue : substring(_this__u8e3s4, index + 1 | 0, _this__u8e3s4.length);
 }
 function endsWith_1(_this__u8e3s4, suffix, ignoreCase) {
@@ -12544,8 +12544,8 @@ export {
   encodeToByteArray as encodeToByteArray1onwao0uakjfh,
   endsWith as endsWith3cq61xxngobwh,
   equals_0 as equals2v6cggk171b6e,
-  indexOf_5 as indexOfwa4w6635jewi,
-  indexOf_7 as indexOf1xbs558u7wr52,
+  indexOf_6 as indexOfwa4w6635jewi,
+  indexOf_5 as indexOf1xbs558u7wr52,
   isBlank as isBlank1dvkhjjvox3p0,
   isLetterOrDigit as isLetterOrDigit2kuxd9e198haf,
   isLetter as isLettere1qnx5bysxbd,
