@@ -300,7 +300,7 @@ export default function ShareLyricsSheet({ lyrics, onClose }: { lyrics: LyricLin
             )}
             <label className="flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] bg-quinary py-2 pr-2.5 pl-3">
               <input type="checkbox" className="size-4 accent-key" checked={logo} disabled={busy} onChange={(e) => setLogo(e.currentTarget.checked)} />
-              <span className="type-body">Show BitChord</span>
+              <span className="type-body">Show Platocord</span>
             </label>
 
             {(work.state === 'done' || work.state === 'error') && (
