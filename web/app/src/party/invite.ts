@@ -1,6 +1,8 @@
+import { config } from '@/config';
+
 /**
- * Party invites (JamInviteLink.kt): `platocord://party/<CODE>`,
- * optionally `?server=<custom server>`, or `/invite/<CODE>` on HTTP(S) web routes.
+ * Party invites (JamInviteLink.kt): `<party server>/invite/<CODE>` for clickable sharing,
+ * and `platocord://party/<CODE>` (optionally `?server=<custom server>`) for native deep links.
  */
 
 export const INVITE_ORIGIN = 'platocord://party';
@@ -36,16 +38,17 @@ export function parseInvite(value: string): { code: string; serverUrl: string | 
     return code ? { code, serverUrl: server } : null;
   }
   const match = url.pathname.match(/^\/invite\/([A-Za-z0-9]{6})$/);
-  if ((url.protocol === 'https:' || url.protocol === 'http:') && match) return { code: match[1]!.toUpperCase(), serverUrl: server };
+  if ((url.protocol === 'https:' || url.protocol === 'http:') && match) {
+    const defaultOrigin = config.partyServerUrl?.trim().replace(/\/+$/, '').toLowerCase();
+    const inferred = defaultOrigin && url.origin.toLowerCase() === defaultOrigin ? null : url.origin;
+    return { code: match[1]!.toUpperCase(), serverUrl: server ?? inferred };
+  }
   return null;
 }
 
-/** The link to share (JamInviteLink.url): `platocord://party/<CODE>` with optional `?server=`. */
+/** The link to share: `<server>/invite/<CODE>` so it stays clickable in chat apps. */
 export function inviteUrl(code: string, customServer: string | null): string {
   const normalizedCode = code.toUpperCase();
-  const base = customServer?.trim().replace(/\/+$/, '');
-  if (base && base.toLowerCase() !== INVITE_ORIGIN) {
-    return `${INVITE_ORIGIN}/${normalizedCode}?server=${encodeURIComponent(base)}`;
-  }
-  return `${INVITE_ORIGIN}/${normalizedCode}`;
+  const base = (customServer?.trim() || config.partyServerUrl?.trim() || '').replace(/\/+$/, '');
+  return base ? `${base}/invite/${normalizedCode}` : `${INVITE_ORIGIN}/${normalizedCode}`;
 }

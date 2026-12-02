@@ -13,7 +13,7 @@ data class ParsedJamInvite(
     val serverUrl: String? = null,
 )
 
-/** Relays a Platocord scheme invite from [com.music.bitchord.MainActivity] to Compose. */
+/** Relays a Platocord web or scheme invite from [com.music.bitchord.MainActivity] to Compose. */
 object JamInviteLink {
 
     const val ORIGIN = "platocord://party"
@@ -43,31 +43,51 @@ object JamInviteLink {
         _pending.value = null
     }
 
-    /** Returns the normalized party code only for the public invite URL shape. */
+    /** Returns the normalized party code for accepted invite URLs. */
     fun parse(value: String?): String? = parseInvite(value)?.code
 
     /**
      * Parses an incoming invite:
-     * platocord://party/<CODE>?server=<SERVER> or platocord://party?code=<CODE>&server=<SERVER>
+     * 1. platocord://party/<CODE>?server=<SERVER> or platocord://party?code=<CODE>&server=<SERVER>
+     * 2. https://<SERVER>/invite/<CODE>?server=<SERVER>
      */
     fun parseInvite(value: String?): ParsedJamInvite? {
         val uri = runCatching { URI(value ?: return null) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         val host = uri.host?.lowercase() ?: return null
         val query = uri.rawQuery
-        val server = extractQueryParam(query, "server")?.let { sanitizeServerUrl(it) }
+        val queryServer = extractQueryParam(query, "server")?.let { sanitizeServerUrl(it) }
 
         if (scheme == CUSTOM_SCHEME && host == CUSTOM_HOST) {
             val pathPart = uri.path.orEmpty().trim('/').takeIf { it.isNotBlank() }
             val candidate = pathPart ?: extractQueryParam(query, "code") ?: return null
             val code = cleanCode(candidate) ?: return null
-            return ParsedJamInvite(code = code, serverUrl = server)
+            return ParsedJamInvite(code = code, serverUrl = queryServer)
+        }
+
+        if (scheme == "https") {
+            val match = INVITE_PATH.matchEntire(uri.path.orEmpty()) ?: return null
+            val code = match.groupValues[1].uppercase()
+            val portSuffix = if (uri.port != -1) ":${uri.port}" else ""
+            val uriOrigin = "https://$host$portSuffix"
+            val defaultOrigin = ListenTogether.defaultServer.trimEnd('/')
+            val inferredServer = if (uriOrigin.equals(defaultOrigin, ignoreCase = true)) null else uriOrigin
+            return ParsedJamInvite(code = code, serverUrl = queryServer ?: inferredServer)
         }
 
         return null
     }
 
-    fun url(code: String, customServer: String? = null): String = schemeUrl(code, customServer)
+    /** Clickable HTTPS invite link for sharing in messaging apps, falling back to `platocord://`. */
+    fun url(code: String, customServer: String? = null): String {
+        val base = customServer?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() }
+            ?: ListenTogether.defaultServer.trimEnd('/')
+        return if (base.isNotBlank()) {
+            "$base/invite/${code.uppercase()}"
+        } else {
+            schemeUrl(code, null)
+        }
+    }
 
     fun schemeUrl(code: String, customServer: String? = null): String {
         val normalizedCode = code.uppercase()
@@ -106,4 +126,6 @@ object JamInviteLink {
         if (uri.host.isNullOrBlank()) return null
         return withScheme
     }
+
+    private val INVITE_PATH = Regex("""/invite/([A-Za-z0-9]{${ListenTogether.CODE_LENGTH}})""")
 }

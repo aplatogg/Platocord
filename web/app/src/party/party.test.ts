@@ -115,13 +115,13 @@ describe('invites', () => {
   it('reads both link shapes and normalises the code', () => {
     expect(parseInvite('platocord://party/ab12cd')).toEqual({ code: 'AB12CD', serverUrl: null });
     expect(parseInvite('platocord://party/AB12CD?server=jam.example.com')).toEqual({ code: 'AB12CD', serverUrl: 'https://jam.example.com' });
-    expect(parseInvite('https://jam.example.com/invite/ab12cd')).toEqual({ code: 'AB12CD', serverUrl: null });
+    expect(parseInvite('https://jam.example.com/invite/ab12cd')).toEqual({ code: 'AB12CD', serverUrl: 'https://jam.example.com' });
     expect(parseInvite('https://example.com/nope')).toBeNull();
     expect(cleanCode(' ab-12 cd ')).toBe('AB12CD');
   });
 
-  it('builds platocord://party invite links with optional server', () => {
-    expect(inviteUrl('ab12cd', null)).toBe('platocord://party/AB12CD');
-    expect(inviteUrl('AB12CD', 'https://jam.example.com/')).toBe('platocord://party/AB12CD?server=https%3A%2F%2Fjam.example.com');
+  it('builds clickable https invite links for the party server', () => {
+    expect(inviteUrl('AB12CD', 'https://jam.example.com/')).toBe('https://jam.example.com/invite/AB12CD');
+    expect(inviteUrl('ab12cd', null)).toMatch(/^((https:\/\/.+\/invite)|platocord:\/\/party)\/AB12CD$/);
   });
 });

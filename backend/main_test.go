@@ -504,9 +504,15 @@ func TestInviteLanding(t *testing.T) {
 	_, _ = buf.ReadFrom(resActive.Body)
 	content := buf.String()
 
-	expectedDeepLinkPrefix := "bitchord://party/" + code
+	expectedDeepLinkPrefix := "platocord://party/" + code
 	if !strings.Contains(content, expectedDeepLinkPrefix) {
 		t.Errorf("Expected HTML content to contain deep link %s", expectedDeepLinkPrefix)
+	}
+	if !strings.Contains(content, "scheme=platocord") {
+		t.Errorf("Expected HTML content to contain intent scheme=platocord")
+	}
+	if !strings.Contains(content, "Platocord") {
+		t.Errorf("Expected HTML content to contain Platocord branding")
 	}
 	if !strings.Contains(content, code) {
 		t.Errorf("Expected HTML content to contain party code %s", code)

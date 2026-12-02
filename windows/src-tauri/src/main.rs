@@ -24,6 +24,7 @@ mod update;
 mod upstream;
 
 use tauri::{Manager, PhysicalPosition, PhysicalSize, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
+use tauri_plugin_deep_link::DeepLinkExt;
 
 /// Every webview in the app gets these (WebView2 refuses a second webview whose
 /// options differ). Tauri's defaults, which setting any replaces: its disabled
@@ -45,6 +46,58 @@ pub(crate) fn cli_media_action(args: &[String]) -> Option<&'static str> {
         "--toggle-lite" => Some("toggle-lite"),
         _ => None,
     })
+}
+
+pub(crate) fn parse_deep_link_route(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    let rest = lower.strip_prefix("platocord://party")?;
+    if !rest.is_empty() && !rest.starts_with('/') && !rest.starts_with('?') && !rest.starts_with('#') {
+        return None;
+    }
+    let orig_rest = &trimmed["platocord://party".len()..];
+    let (path_and_query, _) = orig_rest.split_once('#').unwrap_or((orig_rest, ""));
+    let (path_part, query_part) = path_and_query.split_once('?').unwrap_or((path_and_query, ""));
+
+    let path_code = path_part.trim_matches('/');
+    let mut query_code: Option<&str> = None;
+    let mut server_param: Option<&str> = None;
+    for pair in query_part.split('&').filter(|p| !p.is_empty()) {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k.eq_ignore_ascii_case("code") && !v.is_empty() {
+                query_code = Some(v);
+            } else if k.eq_ignore_ascii_case("server") && !v.is_empty() {
+                server_param = Some(v);
+            }
+        }
+    }
+
+    let raw_code = if !path_code.is_empty() {
+        path_code
+    } else {
+        query_code?
+    };
+    let cleaned: String = raw_code
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    if cleaned.len() != 6 {
+        return None;
+    }
+    match server_param {
+        Some(server) => Some(format!("/invite/{cleaned}?server={server}")),
+        None => Some(format!("/invite/{cleaned}")),
+    }
+}
+
+fn navigate_to_route<R: Runtime>(app: &tauri::AppHandle<R>, route: &str) {
+    if let Some(webview) = app.get_webview_window("main")
+        && let Ok(js_route) = serde_json::to_string(route)
+    {
+        let _ = webview.eval(format!("window.location.assign({js_route});"));
+    }
+    tray::show_window(app);
 }
 
 fn capture_window_bounds<R: Runtime>(window: &Window<R>) {
@@ -102,7 +155,9 @@ fn main() {
         // A second launch (a taskbar pin, a shortcut, or CLI media control) either controls
         // playback silently or focuses the running player (even if hidden in tray).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if let Some(action) = cli_media_action(&args) {
+            if let Some(route) = args.iter().find_map(|a| parse_deep_link_route(a)) {
+                navigate_to_route(app, &route);
+            } else if let Some(action) = cli_media_action(&args) {
                 if action == "toggle-lite" {
                     if let Some(prefs) = app.try_state::<prefs::PrefsState>() {
                         let next = !prefs.get().lite_mode;
@@ -124,6 +179,7 @@ fn main() {
                 tray::show_window(app);
             }
         }))
+        .plugin(tauri_plugin_deep_link::init())
         .register_uri_scheme_protocol(sign_in::SCHEME, |_ctx, _request| sign_in::serve())
         .invoke_handler(tauri::generate_handler![
             media_session::media_session,
@@ -167,6 +223,7 @@ fn main() {
             let app_id: Vec<u16> = app_id_str.encode_utf16().chain([0]).collect();
             unsafe { windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(app_id.as_ptr()) };
             jump_list::init(&app_id_str);
+            let _ = app.deep_link().register_all();
 
             let desktop_prefs = prefs::PrefsState::load(app.handle());
             let initial_prefs = desktop_prefs.get();
@@ -174,12 +231,17 @@ fn main() {
             prefs::migrate_autostart_flag();
             app.manage(discord_rpc::init(initial_prefs.discord_rpc));
 
-            let start_minimized = std::env::args().any(|a| a == "--minimized");
+            let startup_route = std::env::args().find_map(|a| parse_deep_link_route(&a));
+            let start_minimized = startup_route.is_none() && std::env::args().any(|a| a == "--minimized");
+            let initial_url = match startup_route {
+                Some(ref route) => WebviewUrl::App(route.trim_start_matches('/').into()),
+                None => WebviewUrl::App("index.html".into()),
+            };
 
             // scripts/build.mjs bundles the built extension at resources/extensions/bitchord.
             let extensions = app.path().resource_dir()?.join("extensions");
             let handle = app.handle().clone();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            WebviewWindowBuilder::new(app, "main", initial_url)
                 .title("Platocord")
                 .visible(false)
                 .inner_size(1280.0, 800.0)
@@ -240,7 +302,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::cli_media_action;
+    use super::{cli_media_action, parse_deep_link_route};
 
     #[test]
     fn cli_media_flags_map_to_expected_actions() {
@@ -252,5 +314,24 @@ mod tests {
         assert_eq!(cli_media_action(&["platocord.exe".into(), "--previous".into()]), Some("previoustrack"));
         assert_eq!(cli_media_action(&["platocord.exe".into(), "--toggle-lite".into()]), Some("toggle-lite"));
         assert_eq!(cli_media_action(&["platocord.exe".into(), "--minimized".into()]), None);
+    }
+
+    #[test]
+    fn deep_link_routes_platocord_party_invites() {
+        assert_eq!(
+            parse_deep_link_route("platocord://party/ab12cd"),
+            Some("/invite/AB12CD".into())
+        );
+        assert_eq!(
+            parse_deep_link_route("PLATOCORD://PARTY/Ab12Cd?server=https%3A%2F%2Fjam.example.com"),
+            Some("/invite/AB12CD?server=https%3A%2F%2Fjam.example.com".into())
+        );
+        assert_eq!(
+            parse_deep_link_route("platocord://party?code=xyz789"),
+            Some("/invite/XYZ789".into())
+        );
+        assert_eq!(parse_deep_link_route("bitchord://party/AB12CD"), None);
+        assert_eq!(parse_deep_link_route("platocord://party/SHORT"), None);
+        assert_eq!(parse_deep_link_route("platocord://other/AB12CD"), None);
     }
 }

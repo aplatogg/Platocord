@@ -5,49 +5,54 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * What counts as an invite. Anything that is not the public URL shape must be refused outright
- * rather than half-parsed: a join is an action taken on someone else's behalf.
+ * What counts as an invite. Anything that is not an HTTPS `/invite/<CODE>` or `platocord://party/<CODE>`
+ * URL must be refused outright rather than half-parsed: a join is an action taken on someone else's behalf.
  */
 class JamInviteTest {
 
     @Test
     fun `it reads the code out of an invite url`() {
-        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/ABC123"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/invite/ABC123"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.SCHEME_ORIGIN}/ABC123"))
     }
 
     @Test
     fun `a code is normalised to upper case`() {
-        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/abc123"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/invite/abc123"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.SCHEME_ORIGIN}/abc123"))
     }
 
     @Test
     fun `the scheme and host may be in any case`() {
+        assertEquals("ABC123", JamInvite.parse("HTTPS://PLATOCORD-LISTEN-TOGETHER.ONRENDER.COM/INVITE/ABC123"))
         assertEquals("ABC123", JamInvite.parse("PLATOCORD://PARTY/ABC123"))
         assertEquals("ABC123", JamInvite.parse("Platocord://Party/abc123"))
     }
 
     @Test
     fun `query and fragment are ignored`() {
-        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/ABC123?utm=x"))
-        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/ABC123#top"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/invite/ABC123?utm=x"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.ORIGIN}/invite/ABC123#top"))
+        assertEquals("ABC123", JamInvite.parse("${JamInvite.SCHEME_ORIGIN}/ABC123?server=https%3A%2F%2Fjam.example.com"))
     }
 
     @Test
-    fun `another host or legacy domain is not an invite`() {
-        assertNull(JamInvite.parse("https://example.com/invite/ABC123"))
-        assertNull(JamInvite.parse("https://bitchord.kushagrasingh.in/invite/ABC123"))
+    fun `custom https server invite is accepted`() {
+        assertEquals("ABC123", JamInvite.parse("https://jam.example.com/invite/ABC123"))
+    }
+
+    @Test
+    fun `non-invite paths and legacy schemes are refused`() {
+        assertNull(JamInvite.parse("https://example.com/party/ABC123"))
         assertNull(JamInvite.parse("bitchord://party/ABC123"))
-    }
-
-    @Test
-    fun `plain http is refused`() {
-        assertNull(JamInvite.parse("http://platocord.app/invite/ABC123"))
+        assertNull(JamInvite.parse("http://platocord-listen-together.onrender.com/invite/ABC123"))
     }
 
     @Test
     fun `a wrong-length code is refused`() {
-        assertNull(JamInvite.parse("${JamInvite.ORIGIN}/ABC12"))
-        assertNull(JamInvite.parse("${JamInvite.ORIGIN}/ABC1234"))
+        assertNull(JamInvite.parse("${JamInvite.ORIGIN}/invite/ABC12"))
+        assertNull(JamInvite.parse("${JamInvite.ORIGIN}/invite/ABC1234"))
+        assertNull(JamInvite.parse("${JamInvite.SCHEME_ORIGIN}/ABC12"))
     }
 
     @Test
@@ -60,5 +65,6 @@ class JamInviteTest {
     @Test
     fun `a built url round-trips`() {
         assertEquals("ZZ99QQ", JamInvite.parse(JamInvite.url("zz99qq")))
+        assertEquals("ZZ99QQ", JamInvite.parse(JamInvite.url("zz99qq", "https://jam.example.com/")))
     }
 }

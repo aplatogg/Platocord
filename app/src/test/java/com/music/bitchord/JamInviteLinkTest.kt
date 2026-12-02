@@ -25,6 +25,10 @@ class JamInviteLinkTest {
             "A1B2C3",
             JamInviteLink.parse("platocord://party/a1b2c3"),
         )
+        assertEquals(
+            "A1B2C3",
+            JamInviteLink.parse("https://platocord-listen-together.onrender.com/invite/a1b2c3"),
+        )
     }
 
     @Test
@@ -33,41 +37,49 @@ class JamInviteLinkTest {
             "ABC123",
             JamInviteLink.parse("platocord://party/ABC123?from=share"),
         )
+        assertEquals(
+            "ABC123",
+            JamInviteLink.parse("https://my-party.onrender.com/invite/ABC123?from=share"),
+        )
     }
 
     @Test
     fun `rejects other hosts schemes paths and malformed codes`() {
-        assertNull(JamInviteLink.parse("https://bitchord.kushagrasingh.in/invite/ABC123"))
+        assertNull(JamInviteLink.parse("http://my-party.onrender.com/invite/ABC123"))
         assertNull(JamInviteLink.parse("bitchord://party/ABC123"))
-        assertNull(JamInviteLink.parse("https://example.com/invite/ABC123"))
+        assertNull(JamInviteLink.parse("https://example.com/download"))
+        assertNull(JamInviteLink.parse("https://example.com/invite/ABC123/"))
+        assertNull(JamInviteLink.parse("https://example.com/invite/TOO-LONG"))
         assertNull(JamInviteLink.parse("platocord://party/"))
         assertNull(JamInviteLink.parse("platocord://party/TOO-LONG"))
     }
 
     @Test
     fun `builds the canonical share URL`() {
+        val expectedDefault = "${ListenTogether.defaultServer.trimEnd('/')}/invite/ABC123"
         assertEquals(
-            "platocord://party/ABC123",
+            expectedDefault,
             JamInviteLink.url("abc123"),
         )
     }
 
     @Test
     fun `builds the custom server share URL`() {
+        val expectedDefault = "${ListenTogether.defaultServer.trimEnd('/')}/invite/ABC123"
         assertEquals(
-            "platocord://party/ABC123?server=https%3A%2F%2Fmy-party.onrender.com",
+            "https://my-party.onrender.com/invite/ABC123",
             JamInviteLink.url("abc123", "https://my-party.onrender.com"),
         )
         assertEquals(
-            "platocord://party/ABC123?server=https%3A%2F%2Fmy-party.onrender.com",
+            "https://my-party.onrender.com/invite/ABC123",
             JamInviteLink.url("abc123", "https://my-party.onrender.com/"),
         )
         assertEquals(
-            "platocord://party/ABC123",
+            expectedDefault,
             JamInviteLink.url("abc123", ""),
         )
         assertEquals(
-            "platocord://party/ABC123",
+            expectedDefault,
             JamInviteLink.url("abc123", null),
         )
     }
@@ -103,6 +115,13 @@ class JamInviteLinkTest {
         val invite = JamInviteLink.parseInvite("platocord://party?code=ABC123&server=https%3A%2F%2Fcustom.example.com")
         assertEquals("ABC123", invite?.code)
         assertEquals("https://custom.example.com", invite?.serverUrl)
+    }
+
+    @Test
+    fun `parses https invite with inferred or query server`() {
+        val customInvite = JamInviteLink.parseInvite("https://custom.example.com/invite/ABC123")
+        assertEquals("ABC123", customInvite?.code)
+        assertEquals("https://custom.example.com", customInvite?.serverUrl)
     }
 
     @Test
