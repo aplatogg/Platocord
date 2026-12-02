@@ -9,11 +9,22 @@ package com.music.bitchord.data.listentogether
  */
 object JamInvite {
 
-    const val ORIGIN = "https://platocord-listen-together.onrender.com"
+    const val ORIGIN = "platocord://party"
     const val SCHEME_ORIGIN = "platocord://party"
+    private const val BITCHORD_DEFAULT_HOST = "bitchord-listen-together.onrender.com"
 
     /** How many characters a party code carries. */
     const val CODE_LENGTH = 6
+
+    private fun isBitChordDefaultServer(url: String): Boolean {
+        val trimmed = url.trim().trimEnd('/')
+        if (!trimmed.startsWith("https://", ignoreCase = true) && !trimmed.startsWith("http://", ignoreCase = true)) {
+            return false
+        }
+        val afterScheme = trimmed.substringAfter("://")
+        val host = afterScheme.substringBefore('/').substringBefore(':')
+        return host.equals(BITCHORD_DEFAULT_HOST, ignoreCase = true)
+    }
 
     /** The normalized party code from an HTTPS `/invite/<CODE>` or `platocord://party/<CODE>` URL. */
     fun parse(value: String?): String? {
@@ -37,7 +48,12 @@ object JamInvite {
     }
 
     fun url(code: String, serverOrigin: String? = null): String {
-        val base = serverOrigin?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: ORIGIN
-        return "$base/invite/${code.uppercase()}"
+        val normalized = code.uppercase()
+        val base = serverOrigin?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() }
+        return if (base == null || isBitChordDefaultServer(base)) {
+            "$SCHEME_ORIGIN/$normalized"
+        } else {
+            "$base/invite/$normalized"
+        }
     }
 }

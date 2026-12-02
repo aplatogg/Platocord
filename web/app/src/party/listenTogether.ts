@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { config } from '@/config';
 import { ytAuthSnapshot } from '@/extension/useYtAuth';
 import { ServerClock } from './clock';
-import { cleanCode, CODE_LENGTH, sanitizeServerUrl } from './invite';
+import { cleanCode, CODE_LENGTH, isBitChordDefaultServer, sanitizeServerUrl } from './invite';
 import {
   EMPTY_PLAYBACK,
   EMPTY_QUEUE,
@@ -38,6 +38,16 @@ import {
 
 /** Empty only in a dev build run without VITE_PARTY_SERVER_URL; parties then need a custom server. */
 export const DEFAULT_SERVER = sanitizeServerUrl(config.partyServerUrl) ?? '';
+export const DESKTOP_DEFAULT_SERVER_UNAVAILABLE =
+  'Listen Together belum tersedia di Platocord desktop dengan server bawaan. Isi Party server dengan server sendiri untuk memakainya.';
+
+export function isDesktopDefaultServerBlocked(serverUrl?: string | null): boolean {
+  if (typeof window === 'undefined') return false;
+  const isDesktop = '__TAURI_INTERNALS__' in window || window.location?.origin === 'http://tauri.localhost';
+  if (!isDesktop) return false;
+  const effective = sanitizeServerUrl(serverUrl) ?? sanitizeServerUrl(partySettings().customServer) ?? DEFAULT_SERVER;
+  return isBitChordDefaultServer(effective);
+}
 export const MAX_UPCOMING = 25;
 const PING_INTERVAL_MS = 15_000;
 const REPORT_INTERVAL_MS = 10_000;
@@ -210,6 +220,10 @@ function adoptMembership(base: string, membership: PartyMembership): string {
 }
 
 export async function createParty(options: { maxMembers?: number; autoplayEnabled: boolean }): Promise<string> {
+  if (isDesktopDefaultServerBlocked()) {
+    useParty.setState({ error: DESKTOP_DEFAULT_SERVER_UNAVAILABLE });
+    throw new Error(DESKTOP_DEFAULT_SERVER_UNAVAILABLE);
+  }
   if (useParty.getState().code) await leaveParty();
   const base = idleServer();
   try {
@@ -230,6 +244,10 @@ export async function createParty(options: { maxMembers?: number; autoplayEnable
  * given up once the new one has said yes.
  */
 export async function joinParty(rawCode: string, serverUrl?: string | null): Promise<string> {
+  if (isDesktopDefaultServerBlocked(serverUrl)) {
+    useParty.setState({ error: DESKTOP_DEFAULT_SERVER_UNAVAILABLE });
+    throw new Error(DESKTOP_DEFAULT_SERVER_UNAVAILABLE);
+  }
   const code = cleanCode(rawCode);
   if (!code) throw new PartyError('bad_code', `A party code is ${CODE_LENGTH} letters or digits.`);
   refuseIfRecentlyKicked(code);
@@ -252,6 +270,9 @@ export async function joinParty(rawCode: string, serverUrl?: string | null): Pro
 }
 
 export async function previewParty(rawCode: string, serverUrl?: string | null): Promise<PartyPreview> {
+  if (isDesktopDefaultServerBlocked(serverUrl)) {
+    throw new Error(DESKTOP_DEFAULT_SERVER_UNAVAILABLE);
+  }
   const code = cleanCode(rawCode);
   if (!code) throw new PartyError('bad_code', `A party code is ${CODE_LENGTH} letters or digits.`);
   refuseIfRecentlyKicked(code);

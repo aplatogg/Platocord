@@ -21,6 +21,12 @@ object JamInviteLink {
     private const val EXTRA_CONSUMED = "platocord.jamInviteConsumed"
     private const val CUSTOM_SCHEME = "platocord"
     private const val CUSTOM_HOST = "party"
+    private const val BITCHORD_DEFAULT_HOST = "bitchord-listen-together.onrender.com"
+
+    private fun isBitChordDefaultServer(url: String): Boolean {
+        val host = runCatching { URI(url).host }.getOrNull() ?: return false
+        return host.equals(BITCHORD_DEFAULT_HOST, ignoreCase = true)
+    }
 
     private val _pending = MutableStateFlow<ParsedJamInvite?>(null)
     val pending: StateFlow<ParsedJamInvite?> = _pending.asStateFlow()
@@ -78,14 +84,17 @@ object JamInviteLink {
         return null
     }
 
-    /** Clickable HTTPS invite link for sharing in messaging apps, falling back to `platocord://`. */
+    /**
+     * Invite link for sharing: `platocord://party/<CODE>` when using the default BitChord server
+     * (whose web invite opens BitChord), or `<custom server>/invite/<CODE>` for custom servers.
+     */
     fun url(code: String, customServer: String? = null): String {
         val base = customServer?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() }
             ?: ListenTogether.defaultServer.trimEnd('/')
-        return if (base.isNotBlank()) {
-            "$base/invite/${code.uppercase()}"
-        } else {
+        return if (base.isBlank() || isBitChordDefaultServer(base)) {
             schemeUrl(code, null)
+        } else {
+            "$base/invite/${code.uppercase()}"
         }
     }
 

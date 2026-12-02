@@ -1,11 +1,12 @@
 import { config } from '@/config';
 
 /**
- * Party invites (JamInviteLink.kt): `<party server>/invite/<CODE>` for clickable sharing,
- * and `platocord://party/<CODE>` (optionally `?server=<custom server>`) for native deep links.
+ * Party invites (JamInviteLink.kt): `platocord://party/<CODE>` when using the default BitChord
+ * server (whose web invite opens BitChord), or `<custom server>/invite/<CODE>` for custom servers.
  */
 
 export const INVITE_ORIGIN = 'platocord://party';
+export const BITCHORD_DEFAULT_SERVER_HOST = 'bitchord-listen-together.onrender.com';
 export const CODE_LENGTH = 6;
 
 /** Letters and digits only, upper case; null unless it's six of them. */
@@ -22,6 +23,16 @@ export function sanitizeServerUrl(raw: string | null | undefined): string | null
     return new URL(withScheme).host ? withScheme : null;
   } catch {
     return null;
+  }
+}
+
+export function isBitChordDefaultServer(raw: string | null | undefined): boolean {
+  const url = sanitizeServerUrl(raw);
+  if (!url) return false;
+  try {
+    return new URL(url).hostname.toLowerCase() === BITCHORD_DEFAULT_SERVER_HOST;
+  } catch {
+    return false;
   }
 }
 
@@ -46,9 +57,15 @@ export function parseInvite(value: string): { code: string; serverUrl: string | 
   return null;
 }
 
-/** The link to share: `<server>/invite/<CODE>` so it stays clickable in chat apps. */
+/**
+ * The link to share: `platocord://party/<CODE>` for the default BitChord server,
+ * or `<custom server>/invite/<CODE>` when hosting on a custom server.
+ */
 export function inviteUrl(code: string, customServer: string | null): string {
   const normalizedCode = code.toUpperCase();
   const base = (customServer?.trim() || config.partyServerUrl?.trim() || '').replace(/\/+$/, '');
-  return base ? `${base}/invite/${normalizedCode}` : `${INVITE_ORIGIN}/${normalizedCode}`;
+  if (!base || isBitChordDefaultServer(base)) {
+    return `${INVITE_ORIGIN}/${normalizedCode}`;
+  }
+  return `${base}/invite/${normalizedCode}`;
 }

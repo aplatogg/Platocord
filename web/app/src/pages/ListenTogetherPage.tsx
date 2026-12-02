@@ -9,6 +9,8 @@ import {
   controlsLocked,
   createParty,
   DEFAULT_SERVER,
+  DESKTOP_DEFAULT_SERVER_UNAVAILABLE,
+  isDesktopDefaultServerBlocked,
   joinParty,
   leaveParty,
   messageOf,
@@ -77,6 +79,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
   const [settings, setSettings] = useState(partySettings);
   const autoplay = usePlayer((s) => s.autoplay);
   const create = useMutation({ mutationFn: () => createParty({ autoplayEnabled: autoplay }) });
+  const blockedByDefaultServer = isDesktopDefaultServerBlocked(settings.customServer);
   const update = (change: Partial<typeof settings>) => {
     savePartySettings(change);
     setSettings(partySettings());
@@ -88,9 +91,10 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
         Listen to the same music at the same moment with up to five devices. Anyone in the party can play, pause and skip.
       </p>
       {!signedIn && <SignInFirst />}
+      {blockedByDefaultServer && <p className={error}>{DESKTOP_DEFAULT_SERVER_UNAVAILABLE}</p>}
       <Group>
         <SettingsRow icon={Users} title="Start a Party" detail="Whatever you’re playing comes with you.">
-          <button className={primary} disabled={!signedIn || create.isPending} onClick={() => create.mutate()}>
+          <button className={primary} disabled={!signedIn || create.isPending || blockedByDefaultServer} onClick={() => create.mutate()}>
             {create.isPending ? 'Starting…' : 'Start'}
           </button>
         </SettingsRow>
@@ -98,6 +102,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
           className={settingsUi.glyphRow}
           onSubmit={(e) => {
             e.preventDefault();
+            if (blockedByDefaultServer) return;
             const cleaned = cleanCode(code);
             if (cleaned) navigate(`/invite/${cleaned}`);
           }}
@@ -113,7 +118,7 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
               aria-label="Party code"
               onChange={(e) => setCode(e.currentTarget.value.toUpperCase())}
             />
-            <button className={primary} type="submit" disabled={!cleanCode(code)}>
+            <button className={primary} type="submit" disabled={!cleanCode(code) || blockedByDefaultServer}>
               Join
             </button>
           </span>
@@ -145,14 +150,21 @@ function StartOrJoin({ signedIn }: { signedIn: boolean }) {
 
 /** An invite: who's in it, then a tap to join (the tap also lets the browser start audio). */
 function InviteCard({ code, server, signedIn }: { code: string; server: string | null; signedIn: boolean }) {
-  const preview = useQuery({ queryKey: ['party', 'preview', code, server], queryFn: () => previewParty(code, server), retry: false });
+  const blockedByDefaultServer = isDesktopDefaultServerBlocked(server);
+  const preview = useQuery({
+    queryKey: ['party', 'preview', code, server],
+    queryFn: () => previewParty(code, server),
+    enabled: !blockedByDefaultServer,
+    retry: false,
+  });
   const join = useMutation({ mutationFn: () => joinParty(code, server) });
   const data = preview.data;
   return (
     <div className={invite}>
       <p className={inviteCode}>{code}</p>
-      {preview.isPending && <p className={settingsUi.footer}>Looking up the party…</p>}
-      {preview.isError && <p className={error}>{messageOf(preview.error)}</p>}
+      {blockedByDefaultServer && <p className={error}>{DESKTOP_DEFAULT_SERVER_UNAVAILABLE}</p>}
+      {!blockedByDefaultServer && preview.isPending && <p className={settingsUi.footer}>Looking up the party…</p>}
+      {!blockedByDefaultServer && preview.isError && <p className={error}>{messageOf(preview.error)}</p>}
       {data && (
         <>
           <p className={lede}>
@@ -169,7 +181,7 @@ function InviteCard({ code, server, signedIn }: { code: string; server: string |
       {!signedIn && <SignInFirst />}
       <button
         className="mt-1.5 flex-none rounded-pill bg-key-bg px-7 py-2.5 type-title-3-emphasized text-on-key disabled:opacity-45"
-        disabled={!signedIn || join.isPending || data?.isFull || preview.isError}
+        disabled={!signedIn || join.isPending || data?.isFull || preview.isError || blockedByDefaultServer}
         onClick={() => join.mutate()}
       >
         {data?.isFull ? 'This party is full' : join.isPending ? 'Joining…' : 'Tap to Join'}

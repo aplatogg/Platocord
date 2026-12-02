@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ServerClock } from './clock';
-import { cleanCode, inviteUrl, parseInvite } from './invite';
+import { cleanCode, inviteUrl, isBitChordDefaultServer, parseInvite } from './invite';
 import { EMPTY_PLAYBACK, type PartyMember, type PartyQueue, type PartyTrack } from './models';
 import { autoplaySupplierId, detectSingleMove, partyQueueIndexOf, partyUpcomingAfter } from './queueReading';
 
@@ -120,7 +120,10 @@ describe('invites', () => {
     expect(cleanCode(' ab-12 cd ')).toBe('AB12CD');
   });
 
-  it('builds clickable https invite links for the party server', () => {
+  it('uses platocord://party for default BitChord server and https for custom servers', () => {
+    expect(isBitChordDefaultServer('https://bitchord-listen-together.onrender.com/')).toBe(true);
+    expect(isBitChordDefaultServer('https://jam.example.com')).toBe(false);
+    expect(inviteUrl('ab12cd', 'https://bitchord-listen-together.onrender.com')).toBe('platocord://party/AB12CD');
     expect(inviteUrl('AB12CD', 'https://jam.example.com/')).toBe('https://jam.example.com/invite/AB12CD');
     expect(inviteUrl('ab12cd', null)).toMatch(/^((https:\/\/.+\/invite)|platocord:\/\/party)\/AB12CD$/);
   });

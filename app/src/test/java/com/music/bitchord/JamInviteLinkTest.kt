@@ -56,16 +56,14 @@ class JamInviteLinkTest {
 
     @Test
     fun `builds the canonical share URL`() {
-        val expectedDefault = "${ListenTogether.defaultServer.trimEnd('/')}/invite/ABC123"
         assertEquals(
-            expectedDefault,
+            "platocord://party/ABC123",
             JamInviteLink.url("abc123"),
         )
     }
 
     @Test
     fun `builds the custom server share URL`() {
-        val expectedDefault = "${ListenTogether.defaultServer.trimEnd('/')}/invite/ABC123"
         assertEquals(
             "https://my-party.onrender.com/invite/ABC123",
             JamInviteLink.url("abc123", "https://my-party.onrender.com"),
@@ -75,11 +73,15 @@ class JamInviteLinkTest {
             JamInviteLink.url("abc123", "https://my-party.onrender.com/"),
         )
         assertEquals(
-            expectedDefault,
+            "platocord://party/ABC123",
+            JamInviteLink.url("abc123", "https://bitchord-listen-together.onrender.com"),
+        )
+        assertEquals(
+            "platocord://party/ABC123",
             JamInviteLink.url("abc123", ""),
         )
         assertEquals(
-            expectedDefault,
+            "platocord://party/ABC123",
             JamInviteLink.url("abc123", null),
         )
     }
