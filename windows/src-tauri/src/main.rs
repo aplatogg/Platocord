@@ -95,7 +95,9 @@ fn navigate_to_route<R: Runtime>(app: &tauri::AppHandle<R>, route: &str) {
     if let Some(webview) = app.get_webview_window("main")
         && let Ok(js_route) = serde_json::to_string(route)
     {
-        let _ = webview.eval(format!("window.location.assign({js_route});"));
+        let _ = webview.eval(format!(
+            "history.pushState(null, '', {js_route}); window.dispatchEvent(new PopStateEvent('popstate'));"
+        ));
     }
     tray::show_window(app);
 }
@@ -233,15 +235,11 @@ fn main() {
 
             let startup_route = std::env::args().find_map(|a| parse_deep_link_route(&a));
             let start_minimized = startup_route.is_none() && std::env::args().any(|a| a == "--minimized");
-            let initial_url = match startup_route {
-                Some(ref route) => WebviewUrl::App(route.trim_start_matches('/').into()),
-                None => WebviewUrl::App("index.html".into()),
-            };
 
             // scripts/build.mjs bundles the built extension at resources/extensions/bitchord.
             let extensions = app.path().resource_dir()?.join("extensions");
             let handle = app.handle().clone();
-            WebviewWindowBuilder::new(app, "main", initial_url)
+            let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Platocord")
                 .visible(false)
                 .inner_size(1280.0, 800.0)
@@ -256,8 +254,15 @@ fn main() {
                     "{{ const s = new CSSStyleSheet(); s.replaceSync({:?}); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }}",
                     include_str!("../shell/player.css")
                 ))
-                .initialization_script(include_str!("../shell/media-session.js"))
-                .build()?;
+                .initialization_script(include_str!("../shell/media-session.js"));
+            if let Some(ref route) = startup_route
+                && let Ok(js_route) = serde_json::to_string(route)
+            {
+                builder = builder.initialization_script(format!(
+                    "if (location.pathname === '/' || location.pathname === '/index.html') {{ history.replaceState(null, '', {js_route}); }}"
+                ));
+            }
+            builder.build()?;
             if let Some(webview) = app.get_webview_window("main") {
                 logs::start(&webview);
                 files::allow_player_file_access(&webview);
@@ -326,6 +331,10 @@ mod tests {
             parse_deep_link_route("PLATOCORD://PARTY/Ab12Cd?server=https%3A%2F%2Fjam.example.com"),
             Some("/invite/AB12CD?server=https%3A%2F%2Fjam.example.com".into())
         );
+        let contoh = parse_deep_link_route("platocord://party/ABC123?server=https%3A%2F%2Fcontoh.com")
+            .expect("contoh route");
+        assert_eq!(contoh, "/invite/ABC123?server=https%3A%2F%2Fcontoh.com");
+        assert!(contoh.contains('?') && !contoh.contains("%3F"));
         assert_eq!(
             parse_deep_link_route("platocord://party?code=xyz789"),
             Some("/invite/XYZ789".into())
