@@ -19,6 +19,7 @@ use windows::core::{HSTRING, PWSTR};
 use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW};
 
 const ISSUES_NEW_URL: &str = "https://github.com/aplatogg/Platocord/issues/new";
+const DEFAULT_LOG_PATH_DISPLAY: &str = r"%LOCALAPPDATA%\com.aplatogg.platocord\logs\platocord.log";
 
 const ROLL_AT: u64 = 1024 * 1024;
 static FILE: OnceLock<Mutex<PathBuf>> = OnceLock::new();
@@ -195,6 +196,31 @@ pub fn windows_version() -> String {
     }
 }
 
+pub(crate) fn redact_log_path(path: &Path, local_app_data: Option<&Path>) -> String {
+    let Some(base) = local_app_data else {
+        return DEFAULT_LOG_PATH_DISPLAY.to_string();
+    };
+    let path_norm = path.to_string_lossy().replace('/', "\\");
+    let base_norm = base.to_string_lossy().replace('/', "\\");
+    let base_trimmed = base_norm.trim_end_matches('\\');
+    if base_trimmed.is_empty() {
+        return DEFAULT_LOG_PATH_DISPLAY.to_string();
+    }
+    let base_chars = base_trimmed.chars().count();
+    let Some((split_idx, next_ch)) = path_norm.char_indices().nth(base_chars) else {
+        return DEFAULT_LOG_PATH_DISPLAY.to_string();
+    };
+    if next_ch != '\\' {
+        return DEFAULT_LOG_PATH_DISPLAY.to_string();
+    }
+    let (prefix, suffix) = path_norm.split_at(split_idx);
+    if prefix.to_lowercase() == base_trimmed.to_lowercase() {
+        format!("%LOCALAPPDATA%{suffix}")
+    } else {
+        DEFAULT_LOG_PATH_DISPLAY.to_string()
+    }
+}
+
 pub(crate) fn build_bug_report_url(app_version: &str, os_version: &str, log_path: &str) -> Url {
     let body = format!(
         "### What happened?\n<!-- Describe the bug and steps to reproduce -->\n\n### Environment\n- **App:** Platocord Desktop v{app_version}\n- **OS:** {os_version}\n- **Log file:** `{log_path}`\n<!-- Please attach platocord.log from the path above if relevant -->"
@@ -207,7 +233,9 @@ pub fn open_bug_report<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
     let version = app.package_info().version.to_string();
     let os = windows_version();
     let path = log_path(app);
-    let url = build_bug_report_url(&version, &os, &path.display().to_string());
+    let local_app_data = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+    let display_path = redact_log_path(&path, local_app_data.as_deref());
+    let url = build_bug_report_url(&version, &os, &display_path);
     crate::sign_in::open_in_browser(&url)
 }
 
@@ -218,14 +246,21 @@ pub fn open_bug_report_cmd<R: Runtime>(app: tauri::AppHandle<R>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_bug_report_url, line_for, utc};
+    use std::path::Path;
+
+    use super::{DEFAULT_LOG_PATH_DISPLAY, build_bug_report_url, line_for, redact_log_path, utc};
 
     #[test]
     fn bug_report_url_includes_version_os_and_log_path() {
+        let display_path = redact_log_path(
+            Path::new(r"C:\Users\Test\AppData\Local\com.aplatogg.platocord\logs\platocord.log"),
+            Some(Path::new(r"C:\Users\Test\AppData\Local")),
+        );
+        assert_eq!(display_path, DEFAULT_LOG_PATH_DISPLAY);
         let url = build_bug_report_url(
             "1.10.10",
             "Windows 11 24H2 (build 26100.2605)",
-            r"C:\Users\Test\AppData\Local\com.aplatogg.platocord\logs\platocord.log",
+            &display_path,
         );
         assert_eq!(url.host_str(), Some("github.com"));
         assert_eq!(url.path(), "/aplatogg/Platocord/issues/new");
@@ -234,7 +269,24 @@ mod tests {
         let body = pairs.iter().find(|(k, _)| k == "body").map(|(_, v)| v.as_str()).unwrap_or("");
         assert!(body.contains("Platocord Desktop v1.10.10"));
         assert!(body.contains("Windows 11 24H2 (build 26100.2605)"));
-        assert!(body.contains(r"C:\Users\Test\AppData\Local\com.aplatogg.platocord\logs\platocord.log"));
+        assert!(body.contains(DEFAULT_LOG_PATH_DISPLAY));
+        assert!(!body.contains(r"C:\Users\"));
+    }
+
+    #[test]
+    fn redact_log_path_handles_case_and_outside_paths() {
+        let case_match = redact_log_path(
+            Path::new(r"c:\users\alice\appdata\local\com.aplatogg.platocord\logs\platocord.log"),
+            Some(Path::new(r"C:\Users\Alice\AppData\Local\")),
+        );
+        assert_eq!(case_match, DEFAULT_LOG_PATH_DISPLAY);
+
+        let outside = redact_log_path(
+            Path::new(r"C:\Users\Other\Custom\platocord.log"),
+            Some(Path::new(r"C:\Users\Alice\AppData\Local")),
+        );
+        assert_eq!(outside, DEFAULT_LOG_PATH_DISPLAY);
+        assert!(!outside.contains(r"C:\Users\"));
     }
 
     #[test]
