@@ -184,6 +184,7 @@ fn main() {
         .plugin(tauri_plugin_deep_link::init())
         .register_uri_scheme_protocol(sign_in::SCHEME, |_ctx, _request| sign_in::serve())
         .invoke_handler(tauri::generate_handler![
+            logs::open_bug_report_cmd,
             media_session::media_session,
             prefs::desktop_prefs_get,
             prefs::desktop_prefs_set,

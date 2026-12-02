@@ -1,11 +1,12 @@
-import { ChartColumn, Infinity as Loop, Music, RotateCcw, SlidersHorizontal, Sparkles, Waves } from 'lucide-react';
+import { Bug, ChartColumn, Infinity as Loop, Music, RotateCcw, SlidersHorizontal, Sparkles, Waves } from 'lucide-react';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { usePlayerOptions } from '@/playback/playerOptions';
 import { useAutomixDownload } from '@/state/automixDownload';
 import { EQ_BANDS, EQ_PRESETS, useEqualizer, type EqPresetId } from '@/state/equalizer';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
+import { isDesktopApp } from './DesktopSettings';
 import { QueueSettings } from './QueueSettings';
-import { ChoiceRow, Group, Toggle } from './SettingsRows';
+import { ButtonRow, ChoiceRow, Group, Toggle } from './SettingsRows';
 import { settingsUi } from './settingsStyles';
 
 const AUTOMIX_NOTE =
@@ -156,6 +157,26 @@ export function MiscSettings() {
         checked={showNerdStats}
         onChange={usePlayer.getState().setShowNerdStats}
       />
+      {!isDesktopApp() && (
+        <ButtonRow
+          icon={Bug}
+          title="Report a Bug"
+          detail="Open a GitHub issue with your browser info."
+          keywords={['bug', 'issue', 'report', 'github', 'support', 'feedback']}
+          onClick={() => {
+            const body = [
+              '### What happened?',
+              '<!-- Describe the bug and steps to reproduce -->',
+              '',
+              '### Environment',
+              '- **App:** Platocord Web',
+              `- **Browser:** ${navigator.userAgent}`,
+            ].join('\n');
+            const params = new URLSearchParams({ labels: 'bug', body });
+            window.open(`https://github.com/aplatogg/Platocord/issues/new?${params.toString()}`, '_blank', 'noopener,noreferrer');
+          }}
+        />
+      )}
     </Group>
   );
 }

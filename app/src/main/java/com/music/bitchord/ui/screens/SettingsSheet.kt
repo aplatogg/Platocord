@@ -117,6 +117,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import java.net.URLEncoder
 import kotlin.math.abs
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -126,6 +127,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -1860,6 +1862,29 @@ fun SettingsScreen(
                     onClick = { AppSettings.setShowNerdStats(!nerdStats) },
                 )
             }
+            val reportBugTitle = stringResource(R.string.report_a_bug)
+            val uriHandler = LocalUriHandler.current
+            row(reportBugTitle, "bug", "issue", "report", "github", "feedback", "log") {
+                SettingsRow(
+                    icon = SfIcons.ErrorOutline,
+                    title = reportBugTitle,
+                    subtitle = stringResource(R.string.report_a_bug_subtitle),
+                    onClick = {
+                        val device = listOf(Build.MANUFACTURER, Build.MODEL)
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                            .joinToString(" ")
+                        val url = buildBugReportUrl(
+                            appVersion = version,
+                            androidRelease = Build.VERSION.RELEASE,
+                            sdkInt = Build.VERSION.SDK_INT,
+                            device = device,
+                        )
+                        runCatching { uriHandler.openUri(url) }
+                    },
+                )
+            }
         }
 
         if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
@@ -3233,4 +3258,24 @@ internal fun <T> ChoiceGroup(
             }
         }
     }
+}
+
+internal fun buildBugReportUrl(
+    appVersion: String,
+    androidRelease: String,
+    sdkInt: Int,
+    device: String,
+): String {
+    val body = buildString {
+        appendLine("### What happened?")
+        appendLine("<!-- Describe the bug and steps to reproduce -->")
+        appendLine()
+        appendLine("### Environment")
+        appendLine("- **App:** Platocord Android v$appVersion")
+        appendLine("- **OS:** Android $androidRelease (API $sdkInt)")
+        appendLine("- **Device:** $device")
+        append("- **Log:** Logcat (`adb logcat -s BitChord:*`)")
+    }
+    val encodedBody = URLEncoder.encode(body, "UTF-8").replace("+", "%20")
+    return "https://github.com/aplatogg/Platocord/issues/new?labels=bug&body=$encodedBody"
 }

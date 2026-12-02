@@ -19,6 +19,7 @@ const ID_CLOSE_TO_TRAY: &str = "tray_close_to_tray";
 const ID_DISCORD_RPC: &str = "tray_discord_rpc";
 const ID_ALWAYS_ON_TOP: &str = "tray_always_on_top";
 const ID_AUTOSTART: &str = "tray_autostart";
+const ID_REPORT_BUG: &str = "tray_report_bug";
 const ID_TOGGLE_WINDOW: &str = "tray_toggle_window";
 const ID_QUIT: &str = "tray_quit";
 
@@ -46,6 +47,7 @@ pub fn init(app: &AppHandle<Wry>) -> tauri::Result<()> {
     let always_on_top = CheckMenuItem::with_id(app, ID_ALWAYS_ON_TOP, "Pin on Top", true, saved.always_on_top, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(app, ID_AUTOSTART, "Start with Windows", true, prefs::is_autostart_enabled(), None::<&str>)?;
     let sep3 = PredefinedMenuItem::separator(app)?;
+    let report_bug = MenuItem::with_id(app, ID_REPORT_BUG, "Report a Bug…", true, None::<&str>)?;
     let toggle_window = MenuItem::with_id(app, ID_TOGGLE_WINDOW, "Hide Platocord", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, ID_QUIT, "Quit Platocord", true, None::<&str>)?;
 
@@ -63,6 +65,7 @@ pub fn init(app: &AppHandle<Wry>) -> tauri::Result<()> {
             &always_on_top,
             &autostart,
             &sep3,
+            &report_bug,
             &toggle_window,
             &quit,
         ],
@@ -249,6 +252,9 @@ fn handle_menu(app: &AppHandle<Wry>, id: &str) {
                 let _ = tray.autostart.set_checked(prefs::is_autostart_enabled());
                 notify_prefs_changed(app);
             }
+        }
+        ID_REPORT_BUG => {
+            crate::logs::open_bug_report(app);
         }
         ID_TOGGLE_WINDOW => toggle_visibility(app),
         ID_QUIT => app.exit(0),

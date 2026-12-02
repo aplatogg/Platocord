@@ -12,10 +12,13 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
-use tauri::{Manager, Runtime, WebviewWindow};
+use tauri::{Manager, Runtime, Url, WebviewWindow};
 use webview2_com::DevToolsProtocolEventReceivedEventHandler;
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2CallDevToolsProtocolMethodCompletedHandler;
 use windows::core::{HSTRING, PWSTR};
+use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW};
+
+const ISSUES_NEW_URL: &str = "https://github.com/aplatogg/Platocord/issues/new";
 
 const ROLL_AT: u64 = 1024 * 1024;
 static FILE: OnceLock<Mutex<PathBuf>> = OnceLock::new();
@@ -102,9 +105,137 @@ pub fn start<R: Runtime>(window: &WebviewWindow<R>) {
     });
 }
 
+pub fn log_path<R: Runtime>(app: &tauri::AppHandle<R>) -> PathBuf {
+    if let Some(lock) = FILE.get()
+        && let Ok(path) = lock.lock()
+    {
+        return path.clone();
+    }
+    app.path()
+        .app_log_dir()
+        .map(|d| d.join("platocord.log"))
+        .unwrap_or_else(|_| PathBuf::from("%LOCALAPPDATA%\\com.aplatogg.platocord\\logs\\platocord.log"))
+}
+
+fn reg_sz(subkey: &[u16], name: &[u16]) -> Option<String> {
+    let mut size: u32 = 0;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut size,
+        )
+    };
+    if status != 0 || size < 2 {
+        return None;
+    }
+    let mut buf = vec![0u16; (size as usize).div_ceil(2)];
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    if status != 0 {
+        return None;
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    let val = String::from_utf16_lossy(&buf[..len]).trim().to_string();
+    (!val.is_empty()).then_some(val)
+}
+
+fn reg_dword(subkey: &[u16], name: &[u16]) -> Option<u32> {
+    let mut val: u32 = 0;
+    let mut size: u32 = std::mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            subkey.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&mut val as *mut u32).cast(),
+            &mut size,
+        )
+    };
+    (status == 0).then_some(val)
+}
+
+pub fn windows_version() -> String {
+    let subkey: Vec<u16> = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"
+        .encode_utf16()
+        .chain([0])
+        .collect();
+    let build_key: Vec<u16> = "CurrentBuildNumber".encode_utf16().chain([0]).collect();
+    let display_key: Vec<u16> = "DisplayVersion".encode_utf16().chain([0]).collect();
+    let ubr_key: Vec<u16> = "UBR".encode_utf16().chain([0]).collect();
+
+    let Some(build_str) = reg_sz(&subkey, &build_key) else {
+        return "Windows".into();
+    };
+    let build_num = build_str.parse::<u32>().unwrap_or(0);
+    let edition = if build_num >= 22000 { "Windows 11" } else { "Windows 10" };
+    let display = reg_sz(&subkey, &display_key);
+    let full_build = match reg_dword(&subkey, &ubr_key) {
+        Some(ubr) => format!("{build_str}.{ubr}"),
+        None => build_str,
+    };
+    match display {
+        Some(ver) => format!("{edition} {ver} (build {full_build})"),
+        None => format!("{edition} (build {full_build})"),
+    }
+}
+
+pub(crate) fn build_bug_report_url(app_version: &str, os_version: &str, log_path: &str) -> Url {
+    let body = format!(
+        "### What happened?\n<!-- Describe the bug and steps to reproduce -->\n\n### Environment\n- **App:** Platocord Desktop v{app_version}\n- **OS:** {os_version}\n- **Log file:** `{log_path}`\n<!-- Please attach platocord.log from the path above if relevant -->"
+    );
+    Url::parse_with_params(ISSUES_NEW_URL, &[("labels", "bug"), ("body", &body)])
+        .expect("valid static GitHub issue URL")
+}
+
+pub fn open_bug_report<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    let version = app.package_info().version.to_string();
+    let os = windows_version();
+    let path = log_path(app);
+    let url = build_bug_report_url(&version, &os, &path.display().to_string());
+    crate::sign_in::open_in_browser(&url)
+}
+
+#[tauri::command]
+pub fn open_bug_report_cmd<R: Runtime>(app: tauri::AppHandle<R>) -> bool {
+    open_bug_report(&app)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{line_for, utc};
+    use super::{build_bug_report_url, line_for, utc};
+
+    #[test]
+    fn bug_report_url_includes_version_os_and_log_path() {
+        let url = build_bug_report_url(
+            "1.10.10",
+            "Windows 11 24H2 (build 26100.2605)",
+            r"C:\Users\Test\AppData\Local\com.aplatogg.platocord\logs\platocord.log",
+        );
+        assert_eq!(url.host_str(), Some("github.com"));
+        assert_eq!(url.path(), "/aplatogg/Platocord/issues/new");
+        let pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
+        assert!(pairs.iter().any(|(k, v)| k == "labels" && v == "bug"));
+        let body = pairs.iter().find(|(k, _)| k == "body").map(|(_, v)| v.as_str()).unwrap_or("");
+        assert!(body.contains("Platocord Desktop v1.10.10"));
+        assert!(body.contains("Windows 11 24H2 (build 26100.2605)"));
+        assert!(body.contains(r"C:\Users\Test\AppData\Local\com.aplatogg.platocord\logs\platocord.log"));
+    }
 
     #[test]
     fn stamps_lines_in_readable_utc() {
