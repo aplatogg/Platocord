@@ -39,7 +39,7 @@ import {
 /** Empty only in a dev build run without VITE_PARTY_SERVER_URL; parties then need a custom server. */
 export const DEFAULT_SERVER = sanitizeServerUrl(config.partyServerUrl) ?? '';
 export const DESKTOP_DEFAULT_SERVER_UNAVAILABLE =
-  'Listen Together belum tersedia di Platocord desktop dengan server bawaan. Isi Party server dengan server sendiri untuk memakainya.';
+  "Listen Together isn't available on Platocord desktop with the built-in server yet. Enter your own party server below to use it.";
 
 export function isDesktopDefaultServerBlocked(serverUrl?: string | null): boolean {
   if (typeof window === 'undefined') return false;
