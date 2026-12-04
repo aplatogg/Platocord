@@ -63,6 +63,12 @@ function artistsOf(list: { name: string; channel_id?: string | undefined }[] | u
   return (list ?? []).filter((a) => a.name).map((a) => ({ name: a.name, id: a.channel_id ?? null }));
 }
 
+const isAlbumBrowseId = (id: string | undefined): boolean =>
+  !!id && (id.startsWith('MPR') || id.startsWith('FEmusic_library_privately_owned_release'));
+
+const isArtistBrowseId = (id: string | undefined): boolean =>
+  !!id && (id.startsWith('UC') || id.startsWith('FEmusic_library_privately_owned_artist'));
+
 function kindOf(itemType: string | undefined, id: string | undefined): ItemKind {
   switch (itemType) {
     case 'song':
@@ -70,20 +76,24 @@ function kindOf(itemType: string | undefined, id: string | undefined): ItemKind 
     case 'video':
       return 'video';
     case 'album':
-      return 'album';
+      if (isAlbumBrowseId(id)) return 'album';
+      break;
     case 'playlist':
       return 'playlist';
     case 'artist':
     case 'library_artist':
-      return 'artist';
+      if (isArtistBrowseId(id)) return 'artist';
+      break;
     case 'non_music_track':
       return 'episode';
     case 'podcast_show':
       return 'podcast';
   }
-  if (id?.startsWith('MPREb_')) return 'album';
-  if (id?.startsWith('VL') || id?.startsWith('PL')) return 'playlist';
-  if (id?.startsWith('UC')) return 'artist';
+  if (id?.startsWith('MPED')) return 'episode';
+  if (isAlbumBrowseId(id)) return 'album';
+  if (id?.startsWith('VL') || id?.startsWith('PL') || id?.startsWith('OLAK')) return 'playlist';
+  if (isArtistBrowseId(id)) return 'artist';
+  if (itemType === 'album') return 'song';
   return 'unknown';
 }
 
@@ -121,7 +131,9 @@ export function mapResponsiveItem(node: YTNodes.MusicResponsiveListItem): MusicI
 }
 
 export function mapTwoRowItem(node: YTNodes.MusicTwoRowItem): MusicItem | null {
-  const id = node.id ?? linkOf(node.endpoint)?.browseId ?? (node.endpoint?.payload as { videoId?: string })?.videoId;
+  const linked = linkOf(node.endpoint)?.browseId;
+  const rawId = node.id ?? (linked?.startsWith('MPLAUC') ? linked.slice(4) : linked) ?? (node.endpoint?.payload as { videoId?: string })?.videoId;
+  const id = rawId?.startsWith('MPLAUC') ? rawId.slice(4) : rawId;
   if (!id) return null;
   const kind = kindOf(node.item_type, id);
   const artists = artistsOf(node.artists ?? (node.author ? [node.author] : undefined));
@@ -340,10 +352,28 @@ export function mapSearch(search: { contents?: readonly unknown[] | null }): Sea
       const card = section as unknown as YTNodes.MusicCardShelf;
       const link = linkOf(card.on_tap);
       const videoId = (card.on_tap?.payload as { videoId?: string } | undefined)?.videoId;
-      const id = link?.browseId ?? videoId;
+      const browseId = link?.browseId;
+      const id = browseId?.startsWith('MPED')
+        ? browseId.slice(4)
+        : browseId?.startsWith('MPLAUC')
+          ? browseId.slice(4)
+          : (browseId ?? videoId);
       if (id) {
         const subtitle = text(card.subtitle);
-        const kind = kindOf(/^Artist/i.test(subtitle) ? 'artist' : /^Album|^Single|^EP/i.test(subtitle) ? 'album' : /^Playlist/i.test(subtitle) ? 'playlist' : videoId ? (/^Video/i.test(subtitle) ? 'video' : 'song') : undefined, id);
+        const inferredType =
+          browseId?.startsWith('MPED') ? 'non_music_track'
+          : !browseId && videoId ? (
+            /^Video\b/i.test(subtitle) ? 'video'
+            : /^Episode\b/i.test(subtitle) ? 'non_music_track'
+            : 'song'
+          )
+          : /^Artist\b/i.test(subtitle) ? 'artist'
+          : /^(?:Album|Single|EP)\b/i.test(subtitle) ? 'album'
+          : /^Playlist\b/i.test(subtitle) ? 'playlist'
+          : /^Episode\b/i.test(subtitle) ? 'non_music_track'
+          : /^Podcast\b/i.test(subtitle) ? 'podcast'
+          : videoId ? (/^Video\b/i.test(subtitle) ? 'video' : 'song') : undefined;
+        const kind = kindOf(inferredType, id);
         const item: MusicItem = {
           kind,
           id,

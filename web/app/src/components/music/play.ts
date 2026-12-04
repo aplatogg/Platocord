@@ -6,7 +6,7 @@ import { usePlayer } from '@/state/player';
 export function toTrack(item: Track | MusicItem, fallbackArtwork?: string | null): Track {
   if ('videoId' in item) return item.thumbnail || !fallbackArtwork ? item : { ...item, thumbnail: fallbackArtwork };
   return {
-    videoId: item.id,
+    videoId: item.id.startsWith('MPED') ? item.id.slice(4) : item.id,
     title: item.title,
     artists: item.artists,
     album: item.album,

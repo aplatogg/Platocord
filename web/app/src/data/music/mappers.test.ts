@@ -127,6 +127,75 @@ describe('search', () => {
     const ids = [...results.songs, ...results.albums, ...results.artists, ...results.playlists, ...results.videos].map((i) => i.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it('does not misclassify Episode or videoId-only Single cards as albums', () => {
+    const episodeVideoCard = {
+      type: 'MusicCardShelf',
+      title: { text: 'NEGORO ANGIN' },
+      subtitle: { text: 'Episode • Apr 25 • Niken Salindry' },
+      on_tap: { payload: { videoId: 'abc12345678' } },
+      thumbnail: {},
+    };
+    const episodeBrowseCard = {
+      type: 'MusicCardShelf',
+      title: { text: 'NEGORO ANGIN' },
+      subtitle: { text: 'Episode • Apr 25 • Niken Salindry' },
+      on_tap: { payload: { browseId: 'MPEDxyz98765432' } },
+      thumbnail: {},
+    };
+    const epAlbumCard = {
+      type: 'MusicCardShelf',
+      title: { text: 'Some EP' },
+      subtitle: { text: 'EP • 2024 • Artist' },
+      on_tap: { payload: { browseId: 'MPREb_123' } },
+      thumbnail: {},
+    };
+    const singleVideoCard = {
+      type: 'MusicCardShelf',
+      title: { text: 'Single Song' },
+      subtitle: { text: 'Single • Artist' },
+      on_tap: { payload: { videoId: 'vid99988877' } },
+      thumbnail: {},
+    };
+
+    expect(mapSearch({ contents: [episodeVideoCard] }).top[0]).toMatchObject({ kind: 'episode', id: 'abc12345678' });
+    expect(mapSearch({ contents: [episodeBrowseCard] }).top[0]).toMatchObject({ kind: 'episode', id: 'xyz98765432' });
+    expect(mapSearch({ contents: [epAlbumCard] }).top[0]).toMatchObject({ kind: 'album', id: 'MPREb_123' });
+    expect(mapSearch({ contents: [singleVideoCard] }).top[0]).toMatchObject({ kind: 'song', id: 'vid99988877' });
+  });
+
+  it('validates artist browse IDs and strips MPLA prefix', () => {
+    const invalidArtist = {
+      type: 'MusicCardShelf',
+      title: { text: 'Bad Artist' },
+      subtitle: { text: 'Artist • 1M' },
+      on_tap: { payload: { browseId: 'BAD_ID_123' } },
+      thumbnail: {},
+    };
+    const mplaArtist = {
+      type: 'MusicCardShelf',
+      title: { text: 'Library Artist' },
+      subtitle: { text: 'Artist • 1M' },
+      on_tap: { payload: { browseId: 'MPLAUCabc123' } },
+      thumbnail: {},
+    };
+
+    expect(mapSearch({ contents: [invalidArtist] }).top[0]!.kind).toBe('unknown');
+    expect(mapSearch({ contents: [mplaArtist] }).top[0]).toMatchObject({ kind: 'artist', id: 'UCabc123' });
+  });
+});
+
+describe('links validation', () => {
+  it('rejects invalid album and artist IDs in albumHref and artistHref', async () => {
+    const { albumHref, artistHref } = await import('@/components/music/links');
+    expect(albumHref('BAD_ID')).toBeNull();
+    expect(albumHref('MPREb_123')).toBe('/album/MPREb_123');
+    expect(albumHref('FEmusic_library_privately_owned_release_1')).toBe('/album/FEmusic_library_privately_owned_release_1');
+    expect(artistHref('BAD_ID')).toBeNull();
+    expect(artistHref('UCabc123')).toBe('/artist/UCabc123');
+    expect(artistHref('MPLAUCabc123')).toBe('/artist/UCabc123');
+    expect(artistHref('FEmusic_library_privately_owned_artist_1')).toBe('/artist/FEmusic_library_privately_owned_artist_1');
+  });
 });
 
 describe('suggestions', () => {

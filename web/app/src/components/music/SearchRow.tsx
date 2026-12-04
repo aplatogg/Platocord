@@ -9,7 +9,21 @@ import { toTrack } from './play';
 import { itemContextMenu } from './actionMenu';
 import { TrackMenu } from './TrackMenu';
 
-export const isPlayable = (item: MusicItem) => item.kind === 'song' || item.kind === 'video';
+export const isPlayable = (item: MusicItem) => {
+  if (item.kind === 'song' || item.kind === 'video' || item.kind === 'episode') return true;
+  if (item.kind === 'album') {
+    const id = item.id;
+    return (
+      !id.startsWith('MPR')
+      && !id.startsWith('FEmusic_library_privately_owned_release')
+      && !id.startsWith('VL')
+      && !id.startsWith('PL')
+      && !id.startsWith('OLAK')
+      && !id.startsWith('UC')
+    );
+  }
+  return false;
+};
 
 const KIND_LABEL: Record<MusicItem['kind'], string> = {
   song: 'Song',
