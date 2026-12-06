@@ -185,13 +185,12 @@ pub(crate) fn is_trusted_caller(label: &str, url: &tauri::Url) -> bool {
 pub fn desktop_prefs_get(
     window: tauri::WebviewWindow<tauri::Wry>,
     prefs: tauri::State<'_, PrefsState>,
-) -> DesktopPrefsDto {
-    if let Ok(url) = window.url()
-        && !is_trusted_caller(window.label(), &url)
-    {
-        return prefs.snapshot_dto();
+) -> Result<DesktopPrefsDto, String> {
+    let url = window.url().map_err(|_| "untrusted caller".to_string())?;
+    if !is_trusted_caller(window.label(), &url) {
+        return Err("untrusted caller".to_string());
     }
-    prefs.snapshot_dto()
+    Ok(prefs.snapshot_dto())
 }
 
 #[tauri::command]

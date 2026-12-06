@@ -794,11 +794,16 @@ func requestOrigin(r *http.Request) string {
 	}
 	if config.TrustProxy {
 		if forwardedProto := r.Header.Get("X-Forwarded-Proto"); forwardedProto != "" {
-			proto = strings.TrimSpace(strings.Split(forwardedProto, ",")[0])
+			candidate := strings.ToLower(strings.TrimSpace(strings.Split(forwardedProto, ",")[0]))
+			if candidate == "http" || candidate == "https" {
+				proto = candidate
+			}
 		}
 	}
-	host := r.Host
+	host := strings.TrimSpace(r.Host)
 	if host == "" {
+		host = "localhost"
+	} else if u, err := url.Parse("http://" + host); err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.Host != host {
 		host = "localhost"
 	}
 	return fmt.Sprintf("%s://%s", proto, host)

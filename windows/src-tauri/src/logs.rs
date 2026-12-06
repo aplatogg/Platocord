@@ -240,7 +240,16 @@ pub fn open_bug_report<R: Runtime>(app: &tauri::AppHandle<R>) -> bool {
 }
 
 #[tauri::command]
-pub fn open_bug_report_cmd<R: Runtime>(app: tauri::AppHandle<R>) -> bool {
+pub fn open_bug_report_cmd<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
+) -> bool {
+    let Ok(url) = window.url() else {
+        return false;
+    };
+    if !crate::prefs::is_trusted_caller(window.label(), &url) {
+        return false;
+    }
     open_bug_report(&app)
 }
 

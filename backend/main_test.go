@@ -556,3 +556,42 @@ func TestWebSocketTokenAsSubprotocol(t *testing.T) {
 		t.Fatalf("expected 401 for a wrong subprotocol token, got %v", err)
 	}
 }
+
+func TestRequestOriginSanitizesProtoAndHost(t *testing.T) {
+	origPublic := config.PublicOrigin
+	origTrust := config.TrustProxy
+	t.Cleanup(func() {
+		config.PublicOrigin = origPublic
+		config.TrustProxy = origTrust
+	})
+
+	config.PublicOrigin = ""
+	config.TrustProxy = true
+
+	req := httptest.NewRequest(http.MethodGet, "http://jam.example.com/invite/ABC123", nil)
+	req.Host = "jam.example.com"
+	req.Header.Set("X-Forwarded-Proto", "https, http")
+	if got := requestOrigin(req); got != "https://jam.example.com" {
+		t.Fatalf("expected https://jam.example.com, got %q", got)
+	}
+
+	reqBadProto := httptest.NewRequest(http.MethodGet, "http://jam.example.com/invite/ABC123", nil)
+	reqBadProto.Host = "jam.example.com"
+	reqBadProto.Header.Set("X-Forwarded-Proto", "javascript")
+	if got := requestOrigin(reqBadProto); got != "http://jam.example.com" {
+		t.Fatalf("expected http fallback for invalid proto, got %q", got)
+	}
+
+	for _, badHost := range []string{"evil.com/path", "user@evil.com", "evil.com?x=1", "evil.com#frag"} {
+		r := httptest.NewRequest(http.MethodGet, "http://localhost/invite/ABC123", nil)
+		r.Host = badHost
+		if got := requestOrigin(r); got != "http://localhost" {
+			t.Fatalf("expected localhost fallback for host %q, got %q", badHost, got)
+		}
+	}
+
+	config.PublicOrigin = "https://party.platocord.example"
+	if got := requestOrigin(reqBadProto); got != "https://party.platocord.example" {
+		t.Fatalf("expected PublicOrigin override, got %q", got)
+	}
+}
