@@ -26,14 +26,14 @@ declare const __DISCORD_PRESENCE__: boolean;
  *   timer in Chrome and Firefox; Chrome 116+ also counts socket traffic).
  */
 
-/** BitChord's own Discord application (DiscordApplication.kt). */
-export const APPLICATION_ID = '1543679166967193620';
+/** Platocord's own Discord application (DiscordApplication.kt / discord_rpc.rs). */
+export const APPLICATION_ID = '1577267178179399771';
 const GATEWAY = 'wss://gateway.discord.gg/?v=9&encoding=json';
 const API = 'https://discord.com/api/v9';
-const PROJECT_URL = 'https://github.com/kushagrasinghx/BitChord';
+const PROJECT_URL = 'https://github.com/aplatogg/Platocord';
 const DEFAULT_BUTTON_1 = 'Listen on YouTube Music';
-const DEFAULT_BUTTON_2 = 'Visit BitChord';
-const APP_NAME = 'BitChord';
+const DEFAULT_BUTTON_2 = 'Visit Platocord';
+const APP_NAME = 'Platocord';
 
 const INITIAL_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 60_000;

@@ -21,7 +21,8 @@ function searchHref(query: string): string {
  * album at all (a video) opens a search for it instead.
  */
 export async function albumPageFor(videoId: string, album: AlbumRef | null, fallbackQuery: string): Promise<string> {
-  if (album?.id) return albumHref(album.id)!;
+  const direct = albumHref(album?.id ?? null);
+  if (direct) return direct;
   const linked = await trackLinks(videoId);
   return albumHref(linked?.album?.id ?? null) ?? searchHref(fallbackQuery);
 }
@@ -34,10 +35,12 @@ export async function albumPageFor(videoId: string, album: AlbumRef | null, fall
  * them, the search page opens on the name.
  */
 export async function artistPageFor(videoId: string, credit: ArtistRef): Promise<string> {
-  if (credit.id) return artistHref(credit.id)!;
+  const direct = artistHref(credit.id);
+  if (direct) return direct;
   const linked = await trackLinks(videoId);
   const stated = linked?.artists.find((a) => a.id && isExactArtistMatch(a.name, credit.name));
-  if (stated) return artistHref(stated.id)!;
+  const statedHref = artistHref(stated?.id ?? null);
+  if (statedHref) return statedHref;
   const found = await queryClient
     .fetchQuery({
       queryKey: ['music', 'artist-by-name', normalizedArtistName(credit.name)],

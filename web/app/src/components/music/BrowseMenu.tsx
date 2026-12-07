@@ -71,11 +71,14 @@ export function BrowseMenuItems({ item }: { item: MusicItem }) {
   const [copied, setCopied] = useState(false);
   const { close, openDialog } = useActionMenu.getState();
   const artist = item.artists.find((a) => a.id);
+  const artistLink = artist ? artistHref(artist.id) : null;
   const href = hrefFor(item);
   // Closed at once; the songs follow when they've loaded.
   const withSongs = (act: (tracks: Track[], context: ListContext) => void) => () => {
     close();
-    void loadRelease(item).then(({ tracks, context }) => tracks.length && act(tracks, context));
+    void loadRelease(item)
+      .then(({ tracks, context }) => tracks.length && act(tracks, context))
+      .catch(() => {});
   };
   return (
     <>
@@ -87,7 +90,14 @@ export function BrowseMenuItems({ item }: { item: MusicItem }) {
       </MenuItem>
       {signedIn && (
         // Kept up until the songs are in, since the picker needs them.
-        <MenuItem icon={<ListPlus />} onSelect={() => void loadRelease(item).then(({ tracks }) => openDialog({ kind: 'playlists', tracks }))}>
+        <MenuItem
+          icon={<ListPlus />}
+          onSelect={() =>
+            void loadRelease(item)
+              .then(({ tracks }) => openDialog({ kind: 'playlists', tracks }))
+              .catch(() => {})
+          }
+        >
           Add to playlist
         </MenuItem>
       )}
@@ -102,8 +112,8 @@ export function BrowseMenuItems({ item }: { item: MusicItem }) {
           {item.kind === 'album' ? 'Go to album' : 'Go to playlist'}
         </MenuItem>
       )}
-      {artist && (
-        <MenuItem icon={<MicVocal />} description={artist.name} onSelect={() => (close(), navigate(artistHref(artist.id)!))}>
+      {artist && artistLink && (
+        <MenuItem icon={<MicVocal />} description={artist.name} onSelect={() => (close(), navigate(artistLink))}>
           Go to artist
         </MenuItem>
       )}
